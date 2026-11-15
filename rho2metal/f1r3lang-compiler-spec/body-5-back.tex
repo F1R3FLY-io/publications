@@ -1,0 +1,519 @@
+%======================================================================
+\section{Artefacts}\label{sec:artefacts}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Artefact & Content\\
+\midrule
+core interchange & The program after pass F5: desugared and sorted, with
+  every clause as written, graded clauses included, and the declared algebra.
+  This is the simulator's input (Section~\ref{sec:simcore}). Nothing later
+  in the compiler affects it.\\
+kernel interchange & The kernel term, as text, in a canonical layout. Grammar:
+  \hw~\S3.1 and \S5.4 with the accepted requests. Each node carries a source
+  span; each binder its variables' sorts; each symbol its kind (source,
+  administrative, port, service, signature). The header names the profile,
+  the cost mode, the flags, and the target parameters assumed.\\
+image & What \hw~\S8 lists: block-RAM initialisation for the static segment
+  (once, for every tile), and per tile the hash table, reference counts and
+  the two tables; the pattern store; and with it the guard program store, the class tables and the owner table. A header repeats the
+  interchange header and the array's dimensions.\\
+symbol file & Source names to name words, for the harness (\hw~\S8).\\
+map file & For each address of the static segment: the source span it was
+  compiled from, and whether it is source code or the administration of a
+  named construct. With it a checker can label each commit in a decision log
+  as a step of the source program or as administration.\\
+report & Diagnostics; each bound against its use; lifts; the placement and
+  the load per tile; the verdict for each join; each graded clause beside its
+  support.\\
+manifest & SHA-256 of every input and every artefact: sources, imported
+  modules, compiler build, hardware specification draft, parameters. The
+  build path's run record names an image by this digest.\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+Images are loaded through the register interface of the build-path
+specification; nothing here changes it.
+
+\begin{obligation}[Reproducibility]\label{co:repro}
+Equal sources, imports, flags, parameters and compiler build give
+bit-identical interchange, image, symbol and map files. No artefact but the
+manifest contains a time or a host name.
+\end{obligation}
+
+\subsection{Diagnostics}
+
+A diagnostic has a code, a source span, and where there is one a repair.
+Codes beginning \kw{E} refuse the program. Codes beginning \kw{W} do not, and
+are collected in the report. Besides those named in the text there are three
+general ones: \diag{E-PROFILE} for a construct outside the selected profile,
+\diag{E-REQUEST} for one whose lowering needs a request the target does not
+have, and \diag{E-BOUND} for a bound of Section~\ref{sec:sorts} exceeded.
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Group & Codes\\
+\midrule
+scope and sorts & \diag{E-FREE}, \diag{E-SORT}, \diag{E-SORT-MIX},
+  \diag{E-ARITY}, \diag{E-ENV}, \diag{W-ENV-LIFT}\\
+clauses and patterns & \diag{E-CLAUSE-K}, \diag{E-CLAUSE-UNKNOWN},
+  \diag{E-MATCH-ATOM}, \diag{E-PAT-PAR}, \diag{E-PAT-BINDER},
+  \diag{E-PAT-REMAINDER}, \diag{E-PAT-CONJ}, \diag{W-PARTIAL}\\
+data and system & \diag{E-DATA-OP}, \diag{E-URN}, \diag{E-BUNDLE},
+  \diag{W-BOUND-L}\\
+concurrency & \diag{E-CONFINE}, \diag{W-JOIN-REMOTE},
+  \diag{W-SELECT-RESIDUE}, \diag{E-PERSIST-SEND}, \diag{W-PERSIST-LOOP}\\
+graded & \diag{E-SUPPORT-CANCEL}, \diag{E-GRADE-MODAL}, \diag{E-GRADE-MATCH},
+  \diag{W-SUPPORT-EVAL}\\
+\kw{foreach} and theories & \diag{E-FOREACH-BODY}, \diag{W-FOREACH-GATE},
+  \diag{E-DDL-EQN}, \diag{E-DDL-BINDER}, \diag{E-LOGIC-SEP},
+  \diag{E-LOGIC-MODAL}\\
+placement & \diag{W-SKEW}\\
+\bottomrule
+\end{tabularx}
+
+%======================================================================
+\section{Correctness and verification}\label{sec:verification}
+
+\subsection{What is claimed}
+
+The source semantics is \flang{}'s reduction for one program on one device:
+the node's semantics with consensus, deploys and admission removed. The image
+semantics is the kernel's reduction (\hw~\S3.5) of the emitted term. A commit
+on an administrative channel is silent. What is observed is a send resting on
+a source channel, or leaving a port.
+
+\begin{obligation}[Correspondence]\label{co:corr}
+For every program in a profile, the source and the emitted kernel term are
+weakly bisimilar under that observation.
+\end{obligation}
+
+\begin{obligation}[Administration]\label{co:admin}
+In every reachable state of an emitted kernel term:
+\begin{enumerate}
+\item no administrative name is bound by a source pattern or is the subject
+of a source send or receive;
+\item the candidates on an administrative channel are at most one, or have
+complementary clauses, or have congruent results, or are a choice the source
+construct itself makes;
+\item at quiescence no send rests on an administrative channel and no receive
+waits on one, except as Remark~\ref{rem:select} allows.
+\end{enumerate}
+\end{obligation}
+
+Obligation~\ref{co:corr} is proved construct by construct from
+Obligation~\ref{co:admin}: a translation whose added steps are silent,
+confined and without choice is an expansion of its source by deterministic
+internal steps, and such expansions compose. The constructs that do not fit
+that pattern are the ones this note has singled out: peek by sending again and
+\kw{select} by lock, where a datum is briefly withheld. A distributed join
+is not a lowering at all: the kernel term has the join, and the protocol is
+the machine's, under Obligation~\ref{co:djoin}.
+
+Together with the hardware's own obligations, which say that the fault-free
+array observed at clock edges is bisimilar to the kernel, this gives the
+statement that matters: the array runs the \flang{} program.
+
+\paragraph{The trusted base} is the reused parser and elaborator, the sort
+checker (\hdec{10}), and the reservation of the fresh and argument sorts.
+Everything else the front half does is checked after the fact on the
+interchange file.
+
+\subsection{Layers of evidence}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Layer & Evidence\\
+\midrule
+CV1 & \textbf{A reference semantics for core \flang{}.} The reference library
+  gains the core form of Section~\ref{sec:arch}: \kw{new}, arity, joins, the
+  three arrows, persistent sends and clauses read by their support, with a
+  reduction function that returns every candidate. It is small, and it is
+  what the lowering is measured against.\\
+CV2 & \textbf{Schemes.} For each translation of Sections~\ref{sec:cfl} to
+  \ref{sec:foreach}, generated instances are explored exhaustively in the
+  core semantics and, lowered, in the kernel semantics; the reachable
+  observations must agree and Obligation~\ref{co:admin} must hold in every
+  state visited.\\
+CV3 & \textbf{Differential, against the node.} Deterministic programs, the
+  repository's examples among them, give the same output on the port bound
+  to standard output as they give on the node. This is the check on
+  desugaring, which CV2 does not cover.\\
+CV4 & \textbf{Translation validation.} Every compilation re-checks its own
+  interchange file in the back half: sorts, bounds, the kinds of symbols, and
+  co-location. A failure is a compiler bug and is reported as one.\\
+CV5 & \textbf{Support.} The crisp corpus compiles to identical images
+  whatever algebra is declared. For graded programs, on generated bindings,
+  the support the compiler computes holds exactly when the clause's value,
+  computed in exact arithmetic, is not zero. And every transition the
+  simulator takes from the core interchange file is one the kernel term can
+  take.\\
+CV6 & \textbf{Negatives.} One program per diagnostic code, and the
+  elaborator's own corpus of malformed modules.\\
+CV7 & \textbf{Mutation.} The hardware specification records that injected
+  bugs survived its first suite. The lowerings are mutated the same way:
+  a complement dropped, a kill omitted, a join's acquisition reordered, a
+  clause reified. Each mutant must fail CV2.\\
+CV8 & \textbf{Reproducibility and placement.} Two builds on two hosts agree
+  bit for bit. One program placed on arrays of different dimensions and with
+  different seeds reaches the same observations.\\
+CV9 & \textbf{End to end.} The image runs on the machine model under the
+  step-refinement checker of \hw~\S9, and the decision log, read through the
+  map file, is a run of the source program.\\
+\bottomrule
+\end{tabularx}
+
+%======================================================================
+\section{Requests to the hardware specification}\label{sec:requests}
+
+Each request is the smallest change that makes a lowering faithful or
+affordable. None changes the calculus the machine is specified against:
+where a request adds a primitive, this note gives the kernel term that
+defines it.
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+ID & Request & Without it\\
+\midrule
+\xr{1} & A fresh-name leaf with its own sort, and a binder that mints at
+  explode time; a fresh name is owned by its minting tile. Symbols become
+  fresh leaves minted by the compiler. & Dynamic \kw{new} by the supply
+  encoding: a communication per activation, all through one tile.\\
+\xr{2} & A persistent bit on send entries and a peek bit on receive entries.
+  & No persistent send. Peek by sending again, in programs without
+  persistent sends only.\\
+\xr{3} & A receive entry with up to $J$ binds on channels owned by one tile,
+  one clause over all bindings, one send taken per bind. & No source
+  joins.\\
+\xr{4} & Clause atoms: \kw{matches}, which runs a pattern and a clause as a
+  predicate and holds when they have a solution; sort tests; equality of
+  closed terms. Inside \kw{matches}, a leaf that meets a name of another sort
+  fails and does not fault. & \kw{match} on variable patterns only; no
+  pattern connectives, type patterns or structural formulae.\\
+\xr{5} & A clause as a conjunction of several tables, each over at most $K$
+  atoms, in a canonical order. & Clauses and decisions limited to $K$ atoms;
+  long matches chained.\\
+\xr{6} & Evaluator operations: \kw{Fix} division, truncating, with no result
+  at zero; conversion between \kw{Int} and \kw{Fix}; a set or a map to its
+  sorted list. & No program whose data needs them: the forager's revision of
+  its belief divides. \kw{foreach} over lists only.\\
+\xr{7} & \emph{Withdrawn in draft 0.3.} It asked for weight programs and a
+  weighted selection law. Grading is not executed. & \\
+\xr{8} & A tuple sort for argument lists. & Multi-argument channels only
+  where confined.\\
+\xr{9} & Choice groups: receives minted together on one channel, of which a
+  commit removes the rest. & Decisions by encoding, at $2n$ communications
+  for $n$ branches and stage~2 hardware.\\
+\xr{10} & Distributed joins: proxies, loans of sends between tiles, test and
+  commit in a home tile, under Obligation~\ref{co:djoin}. & Only joins the
+  compiler can show to be local.\\
+\bottomrule
+\end{tabularx}
+
+\paragraph{Why \xr{4} softens a leaf.} \hdec{13} makes a Boolean leaf that
+meets a non-Boolean a sort fault and not a failed match, and says in so many
+words that the pattern \kw{@true} cannot be used to test whether a message is
+a Boolean. That is right for a receive. A predicate whose purpose is to ask
+what a term is must be able to answer no.
+
+\paragraph{Notes that are not requests.}
+\begin{itemize}
+\item \textbf{Dead channels.} A table entry that rests on a fresh name
+referenced by nothing else can never commit, since a fresh name cannot be
+made again. The reference counts are a starting point for finding such
+entries. Reclaiming them would remove the lock that \kw{select} leaves and
+make \xr{9} an optimisation.
+\item \textbf{A scope for faults.} The hardware specification asks whether a
+partial operation should halt the array or only the deployment that erred.
+The compiler's \diag{W-PARTIAL} sites are where the answer would be used.
+\item \textbf{Stage~6.} The typed fast path elaborates channels typed
+Boolean-only into wires and gates. The sort checker of
+Section~\ref{sec:sorts} computes exactly that typing and can export it.
+\item \textbf{Grades in the hardware specification.} The grade
+representations of \hw~\S5.5, the weighted choice of \hw~\S6.9 and stage~5
+were written for a compiler that would execute graded clauses. This one does
+not, and uses none of them.
+\item \textbf{Two units of normalisation.} The specification of weighted
+operational theories normalises the outgoing weights of a process. The
+non-negative-real and quantum notes normalise within a contention set.
+Nothing in the compiler depends on which the simulator uses, since both have
+the same support.
+\item \textbf{The developer document's forager.} Its two branches are each
+written as two groups, the belief and then the specimen, with the weight on
+the second. Groups nest, so the branches race for the belief with equal weight, and
+the winner then waits for a specimen alone. That is so in the simulator as
+on the machine. The listing in the
+non-negative-real note, which reads the belief first and then races two
+receives for the specimen, is the one that behaves as both documents
+describe. The developer document's listing should follow it.
+\item \textbf{Two small inconsistencies in draft 0.6.} Its first section
+still lists \kw{where} clauses as out of scope, though \hdec{34} adds the
+crisp clause. And the reference implementation's notes cite the section
+numbers of draft 0.2.
+\end{itemize}
+
+%======================================================================
+\section{Staging}\label{sec:staging}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X l X@{}}
+\toprule
+Milestone & Content & Hardware & Exit criterion\\
+\midrule
+M0 back half & Kernel text to an image for the array; the interchange
+  format; the map file; CV4, CV8 & stage 1 & the reference examples run on
+  the array model from compiled images\\
+M1 core & Passes F1 and F3 to F8 for profile H1; the core reference
+  semantics (CV1) & stages 1, 2; \xr{1}, \xr{4}, \xr{8}, \xr{9} as they
+  arrive & CV2, CV3 and CV6 on the H1 corpus; the repository's two
+  \kw{where} examples\\
+M2 data & Profile H2 & stages 3, 4 & the rholang examples that use only
+  supported operations\\
+M3 concurrency & Profile H3; confinement; cost in \kw{gates} mode & stage 3;
+  \xr{2}, \xr{3}, \xr{10} & a subset of the cost-accounting demonstration\\
+M4 graded & Profile H4: supports, the core interchange file; CV5 & stage 3;
+  \xr{6} for the forager's data & the forager runs; its supports agree with
+  the simulator\\
+M5 theories & Pass F2; profile H5; \kw{foreach} & stage 3 & the module
+  corpus; the \kw{foreach} examples over lists\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+Not staged: oriented equations; rewrites as generated services; binders;
+behavioural clauses; \kw{native} cost; export of Boolean typing for the typed
+fast path. M0 and M1 need no hardware beyond the reference model and can
+start now.
+
+%======================================================================
+\section{Open questions}\label{sec:open}
+
+Three questions of draft 0.1 are settled and are recorded in
+Section~\ref{sec:changes}. These remain.
+\begin{enumerate}
+\item \textbf{Declaring confinement.} What a program writes to say that a
+parameter ranges over a namespace, and whether a declaration that the
+compiler cannot check against every sender is a promise or an error.
+\item \textbf{Who owns a fresh name.} The minting tile, here: it makes
+co-location decidable and keeps private traffic local, and it concentrates
+load. Spreading fresh names by residue does the opposite.
+\item \textbf{The syntax of graded clauses.} Where the algebra is declared,
+and how the algebra's product and sum are written apart from arithmetic when
+they differ (\dec{23}). The support depends on both.
+\item \textbf{The simulator's input.} The core interchange file is proposed
+as the one form both the compiler and the simulator take from the frontend.
+Whether the existing simulators should read it, or keep their own frontends,
+is not settled here.
+\item \textbf{The default cost mode.} \kw{gates} is the transpiler's meaning
+and runs on the kernel. The node's native meaning is different in what an
+unfunded program does. Which should a hardware image follow?
+\item \textbf{Partial operations.} A reified or decided expression with no
+result stops its process and leaves entries behind; in a body it halts the
+array. Is a deployment scope wanted before programs that divide are run?
+\item \textbf{Mixed arity.} The sort checker gives a channel one arity and
+refuses a program that uses a channel at two. Rholang permits it. Is the
+restriction acceptable?
+\item \textbf{The base branch and the split.} The front half is proposed as
+Rust beside the node's frontend and the back half as Haskell on the reference
+library, joined by the interchange file. Which \kw{f1r3node-rust} branch the
+front half is cut from is not settled by what was reviewed:
+\kw{feature/f1r3lang-mettail-only} is the most recent of the three reviewed,
+and its frontend contract records public activation as off.
+\item \textbf{How much of the DDL before first hardware.} Tagged tuples and
+structural equations are proposed as enough for M5. If a particular theory
+with oriented equations, rewrites or binders is needed early, it decides the
+order of the unstaged items.
+\item \textbf{Rulings} on the decisions still proposed and on the requests.
+\end{enumerate}
+
+%======================================================================
+\section{Status and changes}\label{sec:changes}
+
+\paragraph{Status.} Nothing specified here is implemented. The reference
+library covers the kernel without data, for one tile; the parser and the
+elaborator exist in the node's frontend.
+
+\paragraph{Draft 0.2: three rulings (15 November 2026).}
+\begin{enumerate}
+\item \textbf{Sequenced groups nest.} \dec{9} is confirmed in that part. The
+remark on groups is restated, and the consequence for one listing in the
+developer document is recorded in Section~\ref{sec:requests}.
+\item \textbf{Joins on channels that are not shown to share a tile} are
+handled by confinement of the values a channel variable can receive, together
+with a protocol between tiles. Draft 0.1 refused such joins and offered two
+refinements under flags. This draft adds the confinement analysis and its
+three verdicts, declared confinement, the distributed join and its obligation
+(Section~\ref{sec:joins}), and the request \xr{10}. \xr{3} no longer faults
+when owners differ. The forwarding and sequential flags are withdrawn, and
+with them every lowering that only refined the source (\dec{5}).
+\item \textbf{One candidate at a time} is the law of a race on hardware.
+\dec{21} is confirmed.
+\end{enumerate}
+\paragraph{Draft 0.3: grading is for simulation (15 November 2026).}
+Drafts 0.1 and 0.2 specified graded clauses as something the machine would
+execute: an algebra per image, weight programs, a weighted selection law, and
+restrictions on other lowerings so that weights would survive them. That was
+a misreading. Non-Boolean grading is for simulation, as the specification of
+weighted operational theories and the developer document both say.
+\begin{enumerate}
+\item \textbf{Section~\ref{sec:graded} is rewritten.} An image runs the
+support of each graded clause (\dec{19}, confirmed). The support is computed
+on the clause's structure (\dec{20}); clauses whose support is not determined
+by their parts are refused for execution (\dec{22}).
+\item \textbf{The simulator's input} is a new artefact, the core interchange
+file, written before lowering.
+\item \textbf{Withdrawn:} \xr{7}; the selection and race-preservation
+obligations; the parameter $G$; graded images, and with them the limits on
+the peek fallback, on \kw{select} and on distributed joins; the refusal of
+free arithmetic values; the Viterbi restriction; the contention report.
+\item \textbf{\dec{21}} stands as the statement that the arbiter resolves a
+race one candidate at a time. It no longer involves weights.
+\item \textbf{\xr{6}} is kept for data, not for clauses.
+\end{enumerate}
+Obligations are now CO1 to CO11.
+
+%======================================================================
+\appendix
+\section{Worked examples}\label{sec:examples}
+
+\subsection*{A guarded receive}
+
+From \kw{examples/where\_receive\_guard.rho}:
+\begin{lstlisting}
+new chan, stdout(`rho:io:stdout`) in {
+    chan!(-3) | chan!(0) | chan!(7) |
+    for (@x <- chan where x > 0) { stdout!(("kept", x)) }
+}
+\end{lstlisting}
+Both names are bound outside every receive, so both are symbols: $c$ for
+\kw{chan}, and $o$ for the port. The process variable $x$ becomes the name
+variable $v$. The kernel term is
+\[
+\snd{c}{-3} \cpar \snd{c}{0} \cpar \snd{c}{7} \cpar
+\forw{v}{c}{0 \mathrel{\kw{<}} \drp{v}}{\snd{o}{(\text{\kw{"kept"}}, \drp{v})}}
+\]
+\begin{itemize}
+\item \textbf{Sorts.} $c$ carries \kw{Int}; $o$ carries a pair of a string
+and an integer. The payload on $o$ is one argument that is a tuple, not an
+argument tuple.
+\item \textbf{Programs.} Pattern: \kw{NBIND; END}. Guard: the comparison is
+rewritten to \kw{<} (\hw~\S3.3), giving \kw{GLT} $0$ $\drp{v}$; \kw{GEND} $T$
+with $T = 10_2$.
+\item \textbf{Run.} Three candidates, of which the clause admits one. The
+receive takes $7$, and the body's send leaves by the port. The sends of $-3$
+and $0$ stay in the table of $c$'s tile, as they stay in the node's tuple
+space.
+\item \textbf{Placement.} One edge, from $c$ to $o$: $c$ is placed beside the
+port.
+\end{itemize}
+Nothing administrative was needed. The string and the tuple put this program
+in H2; with an integer payload it would be in H1 and would run on stage~1
+hardware.
+
+\subsection*{A match with fall-through}
+
+From \kw{examples/where\_match\_fallthrough.rho}:
+\begin{lstlisting}
+contract classify(@age) = {
+    match age {
+        n where n < 13 => stdout!(("child", n))
+        n where n < 20 => stdout!(("teen", n))
+        n              => stdout!(("adult", n))
+    }
+}
+\end{lstlisting}
+The patterns are variables, so each $\mu_i$ is its guard with the scrutinee
+substituted, the final case merges with the default, and the match is one
+decision with two atoms:
+\[
+\begin{array}{l}
+\forp{a}{k}{\ \kw{decide}\ \{}\\
+\qquad \drp{a} \mathrel{\kw{<}} 13 \;\Rightarrow\; \snd{o}{(\text{\kw{"child"}}, \drp{a})}\ ;\\
+\qquad \bnot(\drp{a} \mathrel{\kw{<}} 13) \band \drp{a} \mathrel{\kw{<}} 20 \;\Rightarrow\; \snd{o}{(\text{\kw{"teen"}}, \drp{a})}\ ;\\
+\qquad \bnot(\drp{a} \mathrel{\kw{<}} 13) \band \bnot(\drp{a} \mathrel{\kw{<}} 20) \;\Rightarrow\; \snd{o}{(\text{\kw{"adult"}}, \drp{a})}\ \}
+\end{array}
+\]
+\begin{itemize}
+\item \textbf{With \xr{9}} each call is two commits, both in the tile of $k$:
+the contract's, and the decision's on a name minted there. The two receives
+that did not fire are removed with the one that did.
+\item \textbf{By the encoding} each call is seven commits: the contract's and
+$2 \times 3$ for the decision.
+\item \textbf{Without either,} each call would leave two receives behind, and
+sixteen calls would fill the tile's receive table. That is why the decision
+is a construct of its own.
+\end{itemize}
+
+\subsection*{A graded race}
+
+The race at the centre of the forager, adapted from the listing in the
+non-negative-real note: the belief is read first and put back, and the
+specimen arrives on a single channel. $k$ and $g$ are in scope.
+\begin{lstlisting}
+for( @(s, n) <- belief ) {
+  belief!((s, n)) |
+  for( @x <- spec where s * n / (n + k) ) { revise!(x) } |
+  for( @x <- spec where g )               { wall!(0) }
+}
+\end{lstlisting}
+The declared algebra is the PLN power. The strength $s$ and the constant $g$
+are fixed-point; the evidence count $n$ and the constant $k$ are counts.
+\begin{itemize}
+\item \textbf{Supports.} The first clause is one scalar with a division at
+its root: its support is $\drp{s} \mathrel{\kw{!=}} 0 \band \drp{n}
+\mathrel{\kw{!=}} 0 \band \drp{n} + k \mathrel{\kw{!=}} 0$. The second is the
+scalar $g$: its support is $g \mathrel{\kw{!=}} 0$, which the compiler
+evaluates, since $g$ is a constant. No multiplication or division is
+compiled, and the mixed sorts of the clause do not matter, because each
+comparison is within one sort.
+\item \textbf{Kernel.} The outer receive has the tuple pattern
+$\quo{(s, n)}$. Its body is the send and two receives on \kw{spec}, the first
+with the clause above and the second with none. There is no administrative
+channel.
+\item \textbf{On the machine.} When a specimen arrives and the belief has
+evidence, both receives are candidates and the arbiter takes one. Which one,
+and how often, says nothing about $s$, $n$ or $g$ beyond their not being
+zero. With $n = 0$ the first receive is not a candidate at all: the bootstrap
+trap of the notes is a fact about the support, and the machine shows it.
+\item \textbf{In the simulator.} The core interchange file has the two
+clauses as written. The simulator weighs the first branch at
+$s\,n / (n + k)$ against the second at $g$, and the frequencies the notes
+report are its output.
+\item \textbf{Data.} The forager's revision of its belief, in the full
+listing, computes $(n\,s + o) / (n + 1)$ in a body. That is data, the machine
+does compute it, and it needs the conversion and the division of \xr{6}; as
+written it mixes sorts and is refused (\diag{E-SORT-MIX}) with the repair.
+\item \textbf{What remains.} The receive that loses the race stays, with the
+belief it read, and will take the next specimen. That is the source program's
+behaviour and the compiler preserves it.
+\end{itemize}
+
+\section*{Sources}
+
+All under \url{https://github.com/F1R3FLY-io}.
+\begin{itemize}
+\item \path{publications/rho2metal}: \emph{A hardware rendering of the rho
+calculus with Boolean arithmetic and builtin data}, draft 0.6; \emph{From
+cloud build to running hardware}, draft 0.1.
+\item \path{rho2metal}: \kw{rhoref} 0.1.0.
+\item \path{publications/MeTTaIL4WorkingDev}: \emph{\flang{} for the working
+software developer}.
+\item \path{publications/fuzzyware}: \path{catamorphism},
+\path{dynamically_updated_catamorphism}, \path{complex-graded},
+\path{graded-where},
+\path{graded-where-pln}, \path{graded-where-quantum-v6}, \path{split-plan}.
+\item \path{publications/f1r3lang-with-monads}: \path{monadic-foreach}.
+\item \path{f1r3node-rust}, branch \path{feature/f1r3lang-mettail-only}:
+\path{docs/design/f1r3lang-frontend.md},
+\path{docs/node/f1r3lang-evaluation.md},
+\path{rholang/src/main/bnfc/rholang_mercury.cf}, \path{examples/}. Branch
+\path{feature/module-syntax}: \path{module-syntax/}. Branch
+\path{feature/mettail}.
+\item \path{f1r3fly-brand-portal}: \path{kit/SKILL.md}, \path{fonts/},
+\path{logos/}.
+\end{itemize}

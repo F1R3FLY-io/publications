@@ -1,0 +1,426 @@
+%======================================================================
+\section{Purpose and scope}\label{sec:purpose}
+
+The hardware design specification, draft 0.6, describes a machine whose
+instruction set is a calculus, and says that the machine ``is meant as the
+target of a compiler from \flang{}''. Its own compiler section covers the last
+step only: from a term of the kernel calculus to a memory image. This note
+specifies the rest, and restates the last step where the rest depends on it.
+
+\paragraph{Source.} Full \flang{}, meaning every form the node's frontend
+accepts:
+\begin{itemize}
+\item the control flow sublanguage (CFL): sends, the three kinds of receipt,
+joins and sequenced groups, \kw{new}, contracts, \kw{match}, \kw{if},
+\kw{let}, \kw{select}, bundles, the synchronous send, rholang's ground data,
+collections and methods, and the pattern language with its connectives;
+\item the \kw{where} clause, crisp and graded, on receipts and on match cases;
+\item the \kw{foreach} comprehension over monadic data;
+\item the cost-accounted surface: signed terms and token stacks;
+\item the data definition sublanguage (DDL): \kw{Module} and \kw{Theory}
+declarations, and terms of declared theories carried on channels.
+\end{itemize}
+
+\paragraph{Target.} The kernel of the hardware specification: its source
+language (\hw~\S3), its builtin data (\hw~\S5), and the image its Section~8
+describes. This note writes \hw~\S$n$ for a section of that document and
+\hdec{$n$} for one of its decisions. Where the kernel cannot express a source
+construct faithfully, this note says so and states the smallest addition to
+the machine that would let it; those additions are the requests \xr{1} to
+\xr{10} of Section~\ref{sec:requests}.
+
+\paragraph{In scope.} The lowering of every source construct, or the reason it
+is refused; the pass structure and intermediate forms; sort checking and the
+other static analyses; the namespace map and placement; the emitted artefacts;
+diagnostics; correctness obligations and a verification plan; staging against
+the hardware's stages.
+
+\paragraph{Out of scope.} The hardware itself. The parser and the \kw{Theory}
+elaborator, which exist and are reused. Optimisation beyond what is needed to
+fit the machine's bounds. The simulator, and with it every weighted reading
+of a graded clause: stochastic, complex, and the learning machinery built on
+them. Consensus:
+the image runs on one device, and nothing here concerns blocks, replay across
+validators or deploy envelopes.
+
+\subsection{Context reviewed}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Source & What was read, at which revision\\
+\midrule
+\kw{publications/rho2metal} & Hardware design specification draft 0.6 and the
+  build-path development specification draft 0.1 (revision \kw{35a92b7})\\
+\kw{rho2metal} & \kw{rhoref} 0.1.0, the Haskell reference implementation
+  (\kw{0287144})\\
+\kw{publications/MeTTaIL4WorkingDev} & \emph{\flang{} for the working software
+  developer}: the CFL, the DDL, generated logics, graded clauses, status\\
+\kw{publications/fuzzyware} & The graded \kw{where} notes: the overview
+  (\kw{graded-where}), the specification of weighted operational theories
+  (\kw{catamorphism}, \kw{dynamically\_updated\_catamorphism},
+  \kw{complex-graded}), the non-negative real case (\kw{graded-where-pln}),
+  the quantum case v6 for the contention-set completion, and the split plan\\
+\kw{publications/f1r3lang-with-monads} & Monadic types and \kw{foreach}\\
+\kw{f1r3node-rust} & Branches \kw{feature/f1r3lang-mettail-only}
+  (\kw{1b55b49}: the frontend admission contract, the evaluation composition,
+  the surface grammar, the \kw{where} and cost-accounting examples),
+  \kw{feature/module-syntax} (\kw{9c57a82}: the elaborator and the module
+  corpus) and \kw{feature/mettail} (\kw{caadf83})\\
+\kw{f1r3fly-brand-portal} & Brand kit 1.5, fonts and logos (\kw{c440a0a})\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+Two things in that context shape the whole design and are stated here once.
+\begin{itemize}
+\item \textbf{The kernel is small on purpose.} Draft 0.6 has no \kw{new},
+no join, no cost accounting and no grading, and of the \kw{where} clause it
+has the crisp form on a single receive. The compiler is therefore mostly a
+lowering, and the quality of the result is decided by which constructs lower
+faithfully.
+\item \textbf{Grading is for simulation.} A graded clause gives a
+communication a weight, and weights are normalised by a simulator. The
+machine executes, and an executing reader sees of a weight only whether it
+is zero. The compiler therefore gives the machine the support of each graded
+clause, and gives the simulator the program as it stood before lowering.
+\end{itemize}
+
+%======================================================================
+\section{Decision register}\label{sec:decisions}
+
+Decisions are numbered \dec{1} onward to keep them apart from the hardware
+specification's \hdec{1} to \hdec{40} and the build path's B1 to B10. Four
+are confirmed by the rulings of 15 November 2026 and are marked; the rest are
+proposed by this draft.
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+ID & Decision\\
+\midrule
+\dec{1} & The source is full \flang{} as the node frontend accepts it. The
+  target is the kernel of hardware draft 0.6 together with whichever of
+  \xr{1} to \xr{10} are accepted. The output is the image of \hw~\S8.\\
+\dec{2} & The compiler has two halves joined by a \emph{kernel interchange
+  format}. The front half lowers \flang{} to kernel terms. The back half
+  (normal forms, pattern and guard programs, interning, placement, emission)
+  is built on the Haskell reference library, as \hdec{9} requires.\\
+\dec{3} & The front half reuses the existing parser and \kw{Theory}
+  elaborator. It is a second back end behind the frontend's prepared-program
+  boundary, not a second frontend.\\
+\dec{4} & Lowering is a sequence of small passes over one core form. Every
+  channel a pass introduces is \emph{administrative}: fresh, never passed to
+  source code, deterministic in use, and empty at quiescence.\\
+\dec{5} & Conformance is by profile, H0 to H5. A program outside the selected
+  profile is refused with a coded diagnostic. The compiler never weakens the
+  meaning of a program: it has no lowering that only refines the source.\\
+\midrule
+\dec{6} & Process variables are compiled to name variables and dropped where
+  they are used.\\
+\dec{7} & \kw{new} outside every receive body becomes a compile-time symbol.
+  \kw{new} inside a receive body mints a fresh name at run time (\xr{1}); its
+  specification is a name-supply encoding in the kernel.\\
+\dec{8} & A send or receive of arity other than one uses an \emph{argument
+  tuple}; arity one is the kernel's own form (\xr{8}).\\
+\dec{9} & Sequenced groups nest: each group commits before the next is
+  attempted. \emph{Confirmed.} A contract is a persistent receive. The
+  synchronous send and \kw{let} lower as the node's normaliser lowers them.\\
+\dec{10} & Peek and persistent send use bits in the machine's tables
+  (\xr{2}). Peek by consuming and sending again is a fallback, allowed only
+  in programs that contain no persistent send.\\
+\dec{11} & A join whose channels the compiler shows to share a tile, by
+  homes and by confinement of the values a channel variable can receive, is a
+  local join receive (\xr{3}). Any other join is run by a reservation
+  protocol between tiles (\xr{10}). \emph{Confirmed} as to the combination;
+  the protocol is proposed. Sequential acquisition is used only for joins the
+  compiler itself generates.\\
+\dec{12} & \kw{select} is compiled with a one-token lock.\\
+\dec{13} & A crisp \kw{where} condition becomes a kernel clause. A
+  truth-valued expression that occurs outside a clause is \emph{reified} by a
+  decision.\\
+\dec{14} & \kw{if}, \kw{match} and reification are \emph{decisions}:
+  complementary receives on an administrative channel, of which the one that
+  fires removes the others (\xr{9}). Fall-through uses the \kw{matches} atom
+  (\xr{4}).\\
+\dec{15} & Pattern connectives, type patterns, variable references and
+  wildcards become clause atoms (\xr{4}). Patterns containing parallel
+  composition, a binder or a name remainder are refused.\\
+\dec{16} & Ground data, collections and methods map to the inline types and
+  operations of \hw~\S5 by a fixed table. There is no implicit numeric
+  conversion; numeric literals take their sort from their context.\\
+\dec{17} & A channel bound to a system URN is a port or a service channel,
+  placed by the namespace map. An unknown URN is refused.\\
+\dec{18} & Bundles are checked statically in closed programs and have no
+  run-time representation.\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+ID & Decision\\
+\midrule
+\dec{19} & Non-Boolean grading is for simulation and is not executed. An
+  image has no resolution algebra and no weights; it runs the support of each
+  graded clause. \emph{Confirmed.}\\
+\dec{20} & The support of a graded clause is a crisp clause computed on the
+  clause's structure, over the reals. The graded program is written out,
+  before lowering, as the simulator's input.\\
+\dec{21} & A race on the machine is resolved by the arbiter, one candidate at
+  a time, under possibilistic fairness. \emph{Confirmed.}\\
+\dec{22} & A clause whose support is not determined by its parts is refused
+  for execution: a sum under an algebra with cancellation, the graded
+  modality, fixed points.\\
+\dec{23} & At the top level of a clause, \kw{*} and \kw{+} between graded
+  formulae are the algebra's product and sum. Inside a scalar they are
+  arithmetic. The algebra is declared once for the program.\\
+\dec{24} & Signed terms and token stacks compile in one of three modes:
+  \kw{gates} (the transpiler's lowering, the default), \kw{erase}, and
+  \kw{native} (reserved).\\
+\dec{25} & \kw{foreach} is compiled by its reference translation. Lookahead
+  is evaluation on administrative channels that returns a normal form. Only
+  the built-in collections are sources at first.\\
+\dec{26} & Theories are elaborated at compile time. A first-order theory
+  without equations compiles to tagged tuples; equations that are structural
+  for a builtin collection are native; other equations, binders and rewrites
+  are refused at first and staged.\\
+\dec{27} & Of a theory's generated logic, the structural fragment compiles to
+  clause atoms. Behavioural modalities are refused.\\
+\midrule
+\dec{28} & The sort checker is simple sorting of channels with recursive
+  sorts, refined by sort tests in guards. A term whose operand sorts cannot be
+  resolved is refused.\\
+\dec{29} & Every bound of the target (\hw~\S6.14) is checked at compile time
+  where it can be. When the environment bound would be exceeded the compiler
+  closure-converts instead of refusing.\\
+\dec{30} & The compiler emits the namespace map and numbers symbols from the
+  program's communication graph. Placement is deterministic.\\
+\dec{31} & The compiler emits the kernel interchange file, the image, a symbol
+  file, a source and administrative map, and a manifest of digests. Equal
+  inputs give bit-identical outputs.\\
+\dec{32} & An implementation is accepted against obligations CO1 to CO11 by the
+  layers of evidence in Section~\ref{sec:verification}.\\
+\bottomrule
+\end{tabularx}
+
+%======================================================================
+\section{The gap}\label{sec:gap}
+
+The table sets each source construct against the kernel. ``Direct'' means the
+kernel has the construct. ``Lowered'' means a translation of
+Sections~\ref{sec:cfl} to~\ref{sec:ddl} that is faithful in the sense of
+Section~\ref{sec:verification}. ``Needs'' names a request to the hardware
+specification without which the lowering is unavailable or slower.
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l l X l@{}}
+\toprule
+Source construct & Kernel & How & Needs\\
+\midrule
+\kw{0}, \kw{|}, \kw{*x}, \kw{@P} & direct & & \\
+\kw{x!(Q)}, \kw{for(p <- x)P}, \kw{for(p <= x)P} & direct & & \\
+Boolean and integer expressions & direct & separated into the two term
+  languages of \hdec{33} & \\
+crisp \kw{where} on a single receipt & direct & mapped to a kernel clause &
+  \xr{4}, \xr{5}\\
+\kw{new} & absent & symbol, or fresh mint & \xr{1}\\
+arity $\neq 1$ & absent & argument tuples & \xr{8}\\
+\kw{contract}, \kw{!?}, \kw{let}, \kw{;} groups & absent & lowered & \\
+\kw{if}, \kw{match} with fall-through & absent & decisions & \xr{4},
+  \xr{9}\\
+comparison outside a clause & absent & reified by a decision & \xr{9}\\
+peek \kw{<<-}, persistent send \kw{!!} & absent & table bits & \xr{2}\\
+join \kw{\&} & absent & local join receive, or reservation between tiles &
+  \xr{3}, \xr{10}\\
+\kw{select} & absent & lowered with a lock & \\
+pattern connectives, type patterns & absent & clause atoms & \xr{4}\\
+patterns with \kw{|}, binders, remainders & absent & refused & \\
+strings, bytes, collections, methods & \hw~\S5 & fixed table & \\
+bundles & absent & static check & \\
+system channels & ports, services & namespace map & \\
+graded \kw{where} & crisp clause & executed by its support; the weights go
+  to the simulator & \\
+signed terms, token stacks & absent & gates, in the kernel & \\
+\kw{foreach} & absent & reference translation & (\xr{3})\\
+\kw{Theory}: types and terms & tuples & tagged tuples & \\
+\kw{Theory}: equations, rewrites, binders & absent & staged; refused at
+  first & \\
+generated logic in clauses & absent & structural fragment only & \xr{4}\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+Two rows carry most of the risk: \kw{new} and joins. Each has its own
+section below, as do graded clauses.
+
+%======================================================================
+\section{Architecture}\label{sec:arch}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  blk/.style={draw,rounded corners=2pt,minimum width=25mm,minimum height=9mm,
+              align=center,font=\scriptsize},
+  art/.style={font=\scriptsize\itshape,align=center},
+  arr/.style={-{Stealth[length=1.6mm]},semithick}]
+\node[blk] (parse) at (0,0) {parse\\(existing)};
+\node[blk] (elab) at (3.1,0) {elaborate\\theories};
+\node[blk] (core) at (6.2,0) {desugar\\to core};
+\node[blk] (sort) at (9.3,0) {sorts and\\clauses};
+\node[blk] (low) at (9.3,-1.9) {lower to\\kernel};
+\node[blk] (nf) at (6.2,-1.9) {normal forms,\\programs};
+\node[blk] (place) at (3.1,-1.9) {namespaces,\\placement};
+\node[blk] (emit) at (0,-1.9) {intern,\\emit image};
+\draw[arr] (parse) -- (elab);
+\draw[arr] (elab) -- (core);
+\draw[arr] (core) -- (sort);
+\draw[arr] (sort) -- (low);
+\draw[arr] (low) -- (nf);
+\draw[arr] (nf) -- (place);
+\draw[arr] (place) -- (emit);
+\draw[thin,dashed] (7.75,0.75) -- (7.75,-2.65);
+\node[art] at (7.75,1.0) {kernel interchange};
+\node[art] at (10.2,-2.9) {front half};
+\node[art] at (4.2,-2.9) {back half: reference library};
+\end{tikzpicture}
+\caption{The passes. The dashed line is the kernel interchange format: to its
+right the program is \flang{}, to its left it is a kernel term.}
+\end{figure}
+
+\subsection{Two halves (\dec{2}, \dec{3})}
+
+\hdec{9} fixes one Haskell reference library shared by the compiler, the
+checker and the hardware model, and \hw~\S8 describes a compiler built on it.
+The node's \flang{} frontend is Rust: a generated parser, the \kw{Theory}
+elaborator, and a lowerer that emits the node's process representation. The
+two do not have to become one program.
+
+\begin{itemize}
+\item \textbf{Front half.} Takes \flang{} source. Reuses the frontend's parser
+and elaborator up to the point where a prepared program would be handed to the
+node's evaluator, and there emits a kernel term instead. The frontend contract
+already plans a shared target interface and a neutral intermediate
+representation for emission; this compiler is the second consumer of that
+interface.
+\item \textbf{Kernel interchange.} A serialised kernel term in the grammar of
+\hw~\S3.1 and \S5.4, extended by the accepted requests, with a source span on
+every node and a flag on every administrative channel
+(Section~\ref{sec:artefacts}).
+\item \textbf{Back half.} The reference library: scoping to de~Bruijn indices,
+the kernel sort check, normal forms, pattern and guard programs,
+interning, the namespace map, placement and emission. It accepts kernel text
+too, which is profile H0 and is what \kw{rhoref} does today.
+\end{itemize}
+The interchange is the trust boundary between the halves and the place where
+both are tested: anything the front half emits can be run by the reference
+semantics before any hardware exists.
+
+\subsection{Passes}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Pass & Form & Work\\
+\midrule
+F1 & source $\to$ tree & Parse with the generated parser. Resolve imports by
+  address and record their digests.\\
+F2 & tree $\to$ tree & Elaborate every \kw{Theory} to a presentation (types,
+  terms, equations, rewrites, with origins). Parse terms of declared
+  theories.\\
+F3 & tree $\to$ tree & Resolve variables and scopes. Classify each \kw{new} as
+  static or dynamic. Bind system URNs.\\
+F4 & tree $\to$ core & Desugar: contracts, synchronous send, groups,
+  \kw{let}, arity, \kw{if}, \kw{match}, \kw{select}, \kw{foreach}, the
+  cost-accounted surface.\\
+F5 & core & Infer and check sorts. Fix the instance of every arithmetic
+  operator and the sort of every literal. Write the core interchange file
+  for the simulator.\\
+F6 & core & Separate clauses from terms: reify truth-valued expressions,
+  translate pattern connectives to atoms, replace each graded clause by its support, and put clauses in kernel
+  form.\\
+F7 & core $\to$ kernel & Lower concurrency: fresh names, joins, peeks,
+  persistent sends, by request or by fallback.\\
+F8 & kernel & Check the target's bounds; closure-convert where the
+  environment bound requires it. Emit the interchange file.\\
+\midrule
+B1 & kernel & De~Bruijn indices; kernel sort check; normal forms
+  (\hw~\S4).\\
+B2 & kernel & Pattern programs and guard programs (\hw~\S6.8).\\
+B3 & kernel & Namespace map, class tables, symbol numbering, placement
+  (Section~\ref{sec:placement}).\\
+B4 & image & Intern, explode the top level, emit
+  (Section~\ref{sec:artefacts}).\\
+\bottomrule
+\end{tabularx}
+
+\subsection{The core form}
+
+Passes F4 to F7 work on one form, \emph{core \flang{}}. It is the kernel plus
+exactly the constructs that need more than desugaring.
+\[
+\begin{array}{rcl}
+P,Q &::=& \nil \;\mid\; e \;\mid\; \drp{x} \;\mid\; P \cpar Q
+   \;\mid\; \kw{new}\ \vec{v}\ \kw{in}\ P\\
+   &\mid& x!(\vec{Q}) \;\mid\; x!!(\vec{Q})
+   \;\mid\; \kw{for}(\,b_1 \mathbin{\&} \dots \mathbin{\&} b_m\ \kw{where}\ \psi\,)\,P\\[2pt]
+b &::=& \vec{p} \leftarrow x \;\mid\; \vec{p} \Leftarrow x \;\mid\;
+        \vec{p} \twoheadleftarrow x\\[2pt]
+\psi &::=& \crisp{C} \;\mid\; g \;\mid\; \psi \tensorv \psi \;\mid\; \psi \sumv \psi
+\end{array}
+\]
+Here $e$ ranges over Boolean, arithmetic and data expressions, $C$ over crisp
+conditions, $g$ over scalar expressions, and $\twoheadleftarrow$ is the peek.
+After F6 every $e$ is a kernel term and every $C$ a kernel clause. After F7
+there is no \kw{new}, no vector, no join, no peek and no persistent send
+except as the accepted requests provide them.
+
+\subsection{Administrative channels (\dec{4})}\label{sec:admin}
+
+Almost every lowering introduces channels. All of them obey four rules, and
+the correctness argument of Section~\ref{sec:verification} rests on the rules
+and not on the individual translations.
+\begin{description}
+\item[Fresh.] An administrative channel is bound by a \kw{new} the compiler
+inserts. No source name can equal it.
+\item[Confined.] It is never sent as a payload to source code, never matched
+by a source pattern, and never the subject of a source send or receive.
+\item[Deterministic.] At any moment, the sends and receives resting on it
+admit at most one redex, or several whose results are congruent, or several
+that are the source program's own choice. In particular complementary
+receives have clauses of which exactly one holds of any message.
+\item[Clean.] Every message sent on it is eventually consumed, and no
+receive is left waiting on it once the construct that introduced it has
+finished. A translation that would leave a message behind adds a receive that
+discards it.
+\end{description}
+The last rule is not tidiness. A tile's tables hold 32 sends and 32 receives
+at stage~1, a full table is a fault, and a leak of one entry per iteration
+halts the array.
+
+\subsection{Profiles (\dec{5})}\label{sec:profiles}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X l l@{}}
+\toprule
+Profile & Adds & Requests & Hardware stage\\
+\midrule
+H0 kernel & source written in the kernel's own syntax & & 1\\
+H1 sequential core & \kw{new}, arity, contracts, groups, \kw{let}, \kw{!?},
+  \kw{if}, \kw{match}, crisp \kw{where}, Booleans and integers & \xr{1},
+  \xr{4}, \xr{8}, \xr{9} & 1 to 2\\
+H2 data & strings, bytes, collections, methods, deep patterns, system
+  channels & \xr{5} & 3 to 4\\
+H3 concurrency & joins, \kw{select}, peek, persistent send, the cost-accounted
+  surface & \xr{2}, \xr{3}, \xr{10} & 3\\
+H4 graded & graded \kw{where}, executed by support; the core interchange
+  file for the simulator & & 3\\
+H5 theories & first-order theories, \kw{foreach} & & 3\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+H1 runs without any request, more slowly and on a restricted source:
+\kw{new} by the supply encoding, decisions by their encoding, arity by
+ordinary tuples on confined channels, and \kw{match} only on variable
+patterns. The restrictions are diagnostics, not changes of meaning.

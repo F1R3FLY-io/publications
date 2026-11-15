@@ -1,0 +1,633 @@
+%======================================================================
+\section{Lowering the control flow sublanguage}\label{sec:cfl}
+
+$\sem{-}$ is the translation from core \flang{} to the kernel. In a
+translation, $m$, $k$, $r$ and $\ell$ are administrative channels
+(Section~\ref{sec:admin}), and ``\kw{new} $m$ \kw{in}'' on the right-hand
+side stands for whichever of the two treatments of Section~\ref{sec:new}
+applies. Constructs not mentioned translate componentwise.
+
+\subsection{Variables and names (\dec{6})}
+
+The kernel has one kind of variable, and it denotes a name (\hw~\S3.1).
+Rholang has two.
+\begin{itemize}
+\item A name variable $y$ becomes a kernel variable $v_y$. The process
+\kw{*y} becomes $\drp{v_y}$.
+\item A process variable $x$, bound by a pattern \kw{@x}, also becomes a
+kernel variable $v_x$, which denotes the \emph{name} of the matched process.
+A use of $x$ as a process becomes $\drp{v_x}$, and a use of \kw{@x} becomes
+$v_x$, by $\quo{\drp{v}} \scong_N v$.
+\item A wildcard becomes a variable that is not used.
+\item A free variable at the top level is refused (\diag{E-FREE}), as the
+node's public admission refuses it.
+\end{itemize}
+After this step every binder binds names, and whether a variable stood for a
+process or a name in the source is visible only in where its drops are.
+
+\subsection{Arity (\dec{8})}
+
+A kernel send carries one process and a kernel receive has one pattern.
+\[
+\begin{array}{rcll}
+\sem{x!(Q)} &=& \snd{\sem{x}}{\sem{Q}}\\
+\sem{x!(Q_1,\dots,Q_n)} &=& \snd{\sem{x}}{\tup{\sem{Q_1},\dots,\sem{Q_n}}_{\mathsf{a}}}
+   & n \neq 1\\
+\sem{p_1,\dots,p_n \leftarrow x} &=& \quo{\tup{d_1,\dots,d_n}_{\mathsf{a}}} \leftarrow \sem{x}
+   & n \neq 1
+\end{array}
+\]
+where $d_i$ is $p_i$ as a deep pattern: a name pattern \kw{@}$d$ contributes
+$d$, and a name variable contributes itself, which in a deep-pattern position
+binds the name of the component. $\tup{\dots}_{\mathsf{a}}$ is an
+\emph{argument tuple}: a tuple of a sort of its own (\xr{8}), so that the
+two-argument send \kw{x!(1, 2)} and the one-argument send of a pair
+\kw{x!((1, 2))} stay distinct, as they are in rholang. A send and a receive
+of different arities other than one do not match, because tuples of different
+arities do not.
+
+A one-argument receive whose pattern is a bare variable would match an
+argument tuple, which in rholang it does not. The sort checker
+(Section~\ref{sec:sorts}) gives each channel one arity, so on a well-sorted
+channel the case cannot arise. On a channel whose sort it cannot determine,
+the compiler adds to such a receive a sort test that excludes argument
+tuples.
+
+Without \xr{8} the compiler uses ordinary tuples and must show that no
+one-argument send of a tuple can reach a channel that also has a
+multi-argument receive. It attempts this only for channels that are fresh and
+confined, and otherwise refuses (\diag{E-ARITY}).
+
+\subsection{Groups, contracts, \kw{let}, synchronous send (\dec{9})}
+
+\[
+\begin{array}{rcl}
+\sem{\kw{for}(g_1 ; g_2 ; \dots)\,P} &=& \sem{\kw{for}(g_1)\,\{\,\kw{for}(g_2 ; \dots)\,P\,\}}\\[2pt]
+\sem{\kw{contract}\ x(\vec{p}) = \{P\}} &=& \kw{for}(\sem{\vec{p} \Leftarrow x})\,\sem{P}\\[2pt]
+\sem{x\,\kw{!?}(\vec{Q});\,K} &=& \kw{new}\ r\ \kw{in}\ (\,\sem{x!(\drp{r},\vec{Q})} \cpar \for{v}{r}{\sem{K}}\,)\\[2pt]
+\sem{\kw{let}\ p \leftarrow e\ \kw{in}\ P} &=& \kw{new}\ m\ \kw{in}\ (\,\snd{m}{\sem{e}} \cpar \kw{for}(\sem{p \leftarrow m})\,\sem{P}\,)
+\end{array}
+\]
+\begin{itemize}
+\item Each group keeps its own \kw{where} clause, which may mention the
+variables of its own and earlier groups; nesting gives exactly that scope.
+\item A \kw{let} whose pattern is a variable and whose right-hand side is an
+expression is compiled by substitution, with no communication: the kernel
+evaluates an expression when instantiation closes it.
+\item Concurrent \kw{let} declarations (\kw{\&}) are nested in any order.
+The channels are administrative, so the order cannot be observed.
+\item The receive-send and send-receive sources of rholang~1.1 lower as the
+node's normaliser lowers them.
+\end{itemize}
+
+\begin{remark}[What a sequenced group means]\label{rem:groups}
+Nesting commits the first group before the second is attempted. That is what
+the node's normaliser does, and it is confirmed as the meaning of \flang{}.
+A comprehension with several groups is therefore not one transaction, and a
+\kw{where} on a later group weighs nothing in the race for an earlier
+group's datum. One listing in the reviewed material reads otherwise; see the
+notes in Section~\ref{sec:requests}.
+\end{remark}
+
+\subsection{Conditions (\dec{13})}\label{sec:conditions}
+
+A crisp \kw{where} condition is rholang's pure guard sublanguage. It maps to
+a kernel clause (\hw~\S3.1, \S5.4).
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Source & Kernel clause\\
+\midrule
+\kw{and}, \kw{or}, \kw{not} & $\band$, $\bor$, $\bnot$ on clauses\\
+\kw{<}, \kw{<=}, \kw{>}, \kw{>=}, \kw{==}, \kw{!=} on numbers & the
+  comparisons; both sides of one sort and format\\
+\kw{==}, \kw{!=} on other terms & the equality atom (\xr{4})\\
+$e$ \kw{matches} $p$ & the \kw{matches} atom (\xr{4})\\
+a Boolean-sorted variable or expression & itself, as a Boolean of the clause\\
+a method with a truth value, such as \kw{contains} & a data atom (\hdec{40})\\
+arithmetic and data operations & arithmetic and data terms\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+The kernel's restrictions are inherited and become diagnostics: at most $K$
+atoms and mask variables together, unless \xr{5} is accepted
+(\diag{E-CLAUSE-K}); no undetermined arithmetic unknown in a clause
+(\diag{E-CLAUSE-UNKNOWN}). A condition whose evaluation has no result does
+not hold, in the kernel (\hdec{38}) as in the node, where a guard that does
+not evaluate to \tru\ does not fire.
+
+\subsection{Decisions}\label{sec:decisions-cfl}
+
+The kernel has no conditional. A clause decides whether a receive may fire,
+and that is the only place a comparison can act (\hdec{34}). Every
+conditional construct of the source is therefore compiled to a set of
+receives on one administrative channel whose clauses are \emph{complementary}:
+of any message, exactly one holds. The one that holds fires. The difficulty is
+the others. They wait on a channel that will never carry another message, and
+each occupies an entry of a receive table until the array is reset. A
+conditional inside a contract would leak an entry per call, which the fourth
+rule of Section~\ref{sec:admin} forbids.
+
+\begin{definition}[Decision]
+For complementary clauses $C_1,\dots,C_n$ over the variables in scope,
+\[
+\kw{decide}\ \{\, C_1 \Rightarrow P_1 ;\ \dots ;\ C_n \Rightarrow P_n \,\}
+\]
+runs the one $P_i$ whose clause holds, and leaves nothing behind.
+\end{definition}
+
+\noindent
+A decision carries no data: the clauses and the branches read what they need
+from the environment. It has three realisations.
+
+\paragraph{Choice group (\xr{9}).}
+\[
+\kw{new}\ m\ \kw{in}\ (\ \snd{m}{\nil} \cpar
+   \textstyle\bigoplus_{i}\ \forw{v}{m}{C_i}{\sem{P_i}}\ )
+\]
+where $\bigoplus$ marks the receives as one \emph{choice group}: when the
+tile commits one of them it removes the rest. All of them rest on $m$, so
+they are in one tile and the removal is local. One communication.
+
+\paragraph{Encoding.} In the kernel as it stands, with
+$m_b = \quo{(\snd{m}{b})}$, a name made by quoting a send on $m$:
+\[
+\begin{array}{l}
+\kw{new}\ m\ \kw{in}\ (\ \snd{m}{\fls}
+  \cpar \prod_{i}\ \forw{f}{m}{C_i \bor \drp{f}}{\ \snd{\quo{(\snd{m}{\drp{f}})}}{\sem{P_i}}}\\[2pt]
+\qquad\qquad \cpar\ \for{w}{m_{\fls}}{(\ \drp{w} \cpar \prod^{n-1} \snd{m}{\tru}\ )}
+  \ \cpar\ \prod^{n-1} \for{w}{m_{\tru}}{\nil}\ )
+\end{array}
+\]
+The first message carries \fls, so only the receive whose clause holds can
+take it. That receive sends its branch, as quoted code, on $m_{\fls}$, where
+it is received and run by a drop. The same step sends $n-1$ messages carrying
+\tru, each of which any remaining receive accepts; a receive that fires this
+way sends its branch on $m_{\tru}$, where it is discarded. Nothing remains.
+The cost is $2n$ communications, and the encoding needs quoted code and the
+general drop, hence stage~2. It is the specification of \xr{9}, as the
+reflective encoding is of the persistent receive.
+
+\paragraph{Once only.} A decision under no receive body runs once. Its losers
+may be left in place: the residue is bounded by the size of the program. This
+is the only form available on stage~1 hardware.
+
+\begin{obligation}[Decisions]\label{co:decide}
+For complementary clauses, the choice-group form, the encoding and, outside
+receive bodies, the once-only form of a decision are weakly bisimilar, and
+the first two leave no entry on $m$, $m_{\fls}$ or $m_{\tru}$ at quiescence.
+\end{obligation}
+
+\subsection{Reification, \kw{if} and \kw{match} (\dec{13}, \dec{14})}
+
+\paragraph{Reification.} In rholang a comparison is an expression and may
+stand anywhere: \kw{x!(a < b)} sends a Boolean. Pass F6 finds every
+truth-valued expression $c$ that is not a kernel Boolean expression and does
+not already stand in a clause, and lifts it out of its context $T[-]$:
+\[
+\sem{T[c]} \;=\; \kw{decide}\ \{\, c \Rightarrow \sem{T[\tru]} ;\ \bnot c \Rightarrow \sem{T[\fls]} \,\}
+\]
+When $T$ is large the two branches send \tru\ or \fls\ on an administrative
+channel and one copy of $T$ receives it, at the cost of one more
+communication. A Boolean-sorted expression built only from Boolean operators
+and drops is left alone: it is already a kernel term. A condition that stands
+in a \kw{where} clause, in an \kw{if}, or in a match guard is never reified.
+It stays in a clause.
+
+\paragraph{\kw{if}.}
+\[
+\sem{\kw{if}\,(c)\ P\ \kw{else}\ Q} \;=\; \kw{decide}\ \{\, c \Rightarrow \sem{P} ;\ \bnot c \Rightarrow \sem{Q} \,\}
+\]
+with $Q = \nil$ when there is no \kw{else}.
+
+\paragraph{\kw{match}.} A \kw{match} tries its cases in order, and a case
+whose pattern matches but whose guard is not \tru\ falls through. Let
+$\mu_i = (\quo{e}\ \kw{matches}\ p_i\ \kw{where}\ c_i)$ be the atom of
+\xr{4} that holds when case $i$ would fire on the scrutinee $e$. Then
+\[
+\begin{array}{rcl}
+\sem{\kw{match}\ e\ \{\,p_i\ \kw{where}\ c_i \Rightarrow P_i\,\}_{i \le n}}
+  &=& \kw{decide}\ \{\ \mu_i \band \bnot\mu_1 \band \dots \band \bnot\mu_{i-1} \Rightarrow B_i\ ;\\
+  && \qquad\qquad\ \bnot\mu_1 \band \dots \band \bnot\mu_n \Rightarrow \nil\ \}\\[3pt]
+B_i &=& \kw{new}\ m\ \kw{in}\ (\ \snd{m}{\sem{e}} \cpar \forw{\quo{p_i}}{m}{c_i}{\sem{P_i}}\ )
+\end{array}
+\]
+The decision finds the case; the branch then matches for the bindings, on a
+channel of its own, and is certain to succeed. Where $p_i$ is a variable or a
+wildcard, $\mu_i$ is $c_i$ with $e$ in place of the variable, $B_i$ is $P_i$
+likewise, and no \xr{4} is needed. A \kw{match} with more than $K$ cases is
+split into a chain of decisions, the last branch of each being the next,
+unless \xr{5} is accepted. A \kw{match} that needs $\mu_i$ for a pattern that
+is not a variable is refused without \xr{4} (\diag{E-MATCH-ATOM}).
+
+\begin{remark}[An expression with no result]
+If a clause of a decision divides by zero, no receive of the decision can
+fire and the process stops there, leaving its entries in the tables. In a
+body the same division raises \kw{FAULT\_DATA} and halts the array
+(\hdec{30}). Neither is what a node does, which is to abort the deploy. The
+compiler warns (\diag{W-PARTIAL}) wherever it cannot show that an operation
+has a result.
+\end{remark}
+
+\subsection{Patterns (\dec{15})}\label{sec:patterns}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Source pattern & Compiled as\\
+\midrule
+variable, wildcard, \kw{@}$p$, a repeated variable & kernel pattern, directly\\
+literal of an inline type & kernel literal pattern\\
+send \kw{x!(p)} & kernel send pattern; other arities through an argument
+  tuple pattern\\
+tuple, list with or without a tail & kernel tuple and list patterns\\
+Boolean and arithmetic operators & kernel operator patterns (\hdec{13},
+  \hdec{35}, \hdec{36}), with the kernel's meaning: solutions race\\
+$x \mathbin{/\backslash} p$, with $x$ a variable & $p$, and $x$ replaced
+  throughout by the term $p$ reads back to\\
+$p \mathbin{/\backslash} T$, with $T$ a type & $p$, and a sort test on what
+  it matched, in the clause\\
+$p \mathbin{\backslash/} q$, \kw{\textasciitilde}$p$ & a fresh variable $v$
+  at that position, and $(v\ \kw{matches}\ p) \bor (v\ \kw{matches}\ q)$ or
+  $\bnot(v\ \kw{matches}\ p)$ in the clause\\
+type pattern \kw{Bool}, \kw{Int}, \kw{String}, \kw{Uri}, \kw{ByteArray} &
+  a fresh variable, and a sort test in the clause\\
+variable reference \kw{=x}, \kw{=*x} & a fresh variable, and an equality atom
+  in the clause\\
+a closed parallel composition & a fresh variable, and an equality atom\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+A pattern \emph{reads back} to the term obtained by replacing each of its
+variables with a drop of that variable; under any solution, the term it reads
+back to is congruent to what was matched.
+
+Refused: a pattern with a parallel composition that has variables
+(\diag{E-PAT-PAR}), since the kernel does no matching modulo associativity and
+commutativity; a pattern that matches a receive, a \kw{new} or any other
+binder (\diag{E-PAT-BINDER}), which the hardware specification leaves open; a
+name remainder, and any set or map pattern with variables
+(\diag{E-PAT-REMAINDER}); a conjunction in which both sides bind variables and
+neither is a variable (\diag{E-PAT-CONJ}).
+
+The translation to atoms is the reason \xr{4} is one request and not three.
+With a pattern usable as a predicate, the logical connectives of rholang's
+patterns are the Boolean structure of the clause, which the machine already
+has.
+
+\subsection{Data (\dec{16})}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Source & Kernel\\
+\midrule
+\kw{Bool}, \kw{Int} and their operators & the two term languages of
+  \hw~\S3.1\\
+decimal literal & a \kw{Fix} literal in the format its context fixes;
+  refused where no format is fixed\\
+string, URI, byte array & \kw{String}, \kw{Uri}, \kw{Bytes}\\
+\kw{++} on strings, bytes, lists & concatenation\\
+\kw{length}, \kw{slice}, \kw{nth} & length, slice, index\\
+tuple, list, \kw{Set(\dots)}, map literal & the inline collections\\
+\kw{union}, \kw{diff} and \kw{--}, \kw{add}, \kw{delete}, \kw{size},
+  \kw{keys}, \kw{set} & the collection operations\\
+\kw{get} & total lookup with default \nil, which is rholang's result for an
+  absent key\\
+\kw{getOrElse} & total lookup with the given default\\
+\kw{contains} & a clause atom; reified if it stands elsewhere\\
+\kw{toList}, \kw{toSet} & conversions; need \xr{6}\\
+\kw{\%\%}, \kw{toByteArray}, \kw{hexToBytes} & refused in this draft
+  (\diag{E-DATA-OP})\\
+floating point, unbounded integers, rationals & refused: not builtin
+  (\hdec{26}, \hdec{32})\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+\hdec{39} forbids implicit conversion, and the compiler inserts none. A
+numeric literal is not a conversion: its sort is inferred, so \kw{n + 1} is
+integer addition where $n$ is an integer and fixed-point addition where $n$ is
+fixed-point. A mixed expression is refused (\diag{E-SORT-MIX}) with the
+conversion that would repair it. The compiler evaluates closed applications
+itself, with the reference library's functions (\hw~\S8).
+
+\subsection{System channels and bundles (\dec{17}, \dec{18})}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+URN & Compiled as\\
+\midrule
+\kw{rho:io:stdout}, \kw{rho:io:stderr} & a symbol the namespace map gives to
+  an egress port\\
+their \kw{Ack} forms & the same send, in parallel with a send of \nil\ on the
+  acknowledgement name\\
+\kw{rho:crypto:} hashes & a service channel of the hash unit; the request
+  carries the argument and the return name, as rholang's does\\
+\kw{rho:crypto:} signature checks & a service channel of the signature unit\\
+registry, deploy, block and vault URNs & refused (\diag{E-URN}): they name
+  the node, and the array is not one\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+The number of ports is a parameter of the array (four at stage~1); a program
+that binds more distinct port URNs than there are ports is refused.
+
+A bundle restricts what may be done with a name: send only, receive only, or
+neither, and never taken apart by a pattern. The kernel has no such wrapper.
+In a closed program the compiler tracks each bundled name and checks every
+use; if all uses are permitted the bundle is erased. If a bundled name reaches
+a position the analysis cannot follow, the program is refused
+(\diag{E-BUNDLE}). A run-time representation would be a new leaf and is not
+requested in this draft.
+
+%======================================================================
+\section{Fresh names}\label{sec:new}
+
+The kernel has no \kw{new}. Draft 0.6 treats an unbound identifier as a
+\emph{symbol}, a distinct closed name the compiler chooses, and says this is
+a convenience for closed programs. It is enough for a \kw{new} that runs
+once. It is not enough for a \kw{new} inside a contract, which must give a
+different name each time the contract is called: two calls that share a
+``private'' channel talk to each other.
+
+\subsection{Static and dynamic (\dec{7})}
+
+Pass F3 classifies each \kw{new}.
+\begin{description}
+\item[Static.] The \kw{new} is under no receive body. It runs exactly once.
+Each name it declares becomes a symbol, and the back half assigns the symbol a
+numeral (Section~\ref{sec:placement}).
+\item[Dynamic.] The \kw{new} is inside the body of a receive. The body may be
+instantiated many times, and each instantiation needs its own names.
+\end{description}
+A \kw{new} under a linear receive is still dynamic: the receive itself may be
+created many times by an enclosing body.
+
+\subsection{Specification: a name supply}
+
+Let $\nu$ be a reserved symbol with the initial send $\snd{\nu}{0}$, and let
+$\mathsf{f}$ be a tuple sort reserved to the compiler. For a dynamic
+\kw{new}:
+\[
+\sem{\kw{new}\ v_1,\dots,v_n\ \kw{in}\ P} \;=\;
+  \for{u}{\nu}{(\ \snd{\nu}{\drp{u} + n} \cpar
+     \sem{P}\{\,\quo{\tup{\drp{u} + i}_{\mathsf{f}}} / v_{i+1}\,\}_{i<n}\ )}
+\]
+The supply holds a counter. Each activation takes it, puts back the counter
+advanced by $n$, and uses the $n$ values it skipped as the contents of $n$
+names. The names are distinct from every other name the supply has issued,
+because the counter only grows, and from every source name, because no source
+term has sort $\mathsf{f}$.
+
+This is a kernel term and it is the definition of dynamic \kw{new}. It is
+also a poor implementation: every activation of every scope in the program
+passes through one channel, hence one tile, and costs a communication.
+
+\subsection{Realisation: minting (\xr{1})}
+
+The efficient form is to the supply encoding what the persistent receive is
+to the reflective encoding of replication (\hdec{3}): a primitive whose
+specification is a term of the calculus.
+\begin{itemize}
+\item \textbf{Code.} A binder node that declares $n$ variables over a body.
+\item \textbf{Leaf.} A fresh name quotes a leaf holding the coordinates of a
+tile and a serial number. It has a sort of its own, no literal, and no
+operation but equality.
+\item \textbf{Minting.} When a tile's exploder reaches the binder, it takes
+$n$ serials from a per-tile counter, extends the environment with the $n$
+names, and continues with the body. Nothing is communicated.
+\item \textbf{Ownership.} The class of a fresh leaf is its tile field: a
+fresh name is owned by the tile that minted it.
+\item \textbf{Replay.} A tile's counter advances only in its exploder, whose
+order is fixed by the tile's decision log, so replay reproduces every name.
+\end{itemize}
+
+\begin{obligation}[Fresh names]\label{co:new}
+For every $P$, minting and the supply encoding of
+$\kw{new}\ \vec{v}\ \kw{in}\ P$ are weakly bisimilar up to a bijection between
+the names each issues.
+\end{obligation}
+
+Two consequences reach beyond the compiler.
+\begin{itemize}
+\item \textbf{Placement independence} (\hw~\S9) must be restated up
+to such a bijection: which tile mints a name depends on the namespace map.
+\item \textbf{Unforgeability is the compiler's.} Nothing in the machine stops
+a term from containing a fresh leaf it was not given. No source program can
+write one, ingress ports reject the sort, and so the property holds of
+compiled images. This widens the trusted base of \hdec{10} from sorts to
+sorts and freshness.
+\end{itemize}
+
+Ownership by the minting tile is chosen for two reasons. A private channel is
+usually used near where it was made, so the continuation's components stay in
+the tile. And it makes co-location decidable at compile time, which
+Section~\ref{sec:joins} needs. Its cost is skew: a tile that runs a hot
+contract owns every channel the contract creates.
+
+%======================================================================
+\section{Joins, peeks and persistence}\label{sec:joins}
+
+\subsection{Peek and persistent send (\dec{10}, \xr{2})}
+
+The machine removes a send and a receive when it commits them, except that a
+persistent receive stays. Two more bits complete the pattern.
+\begin{itemize}
+\item \textbf{Persistent send.} $x\,\kw{!!}(Q)$ is a send whose table entry
+has a persistent bit. A commit does not remove it.
+\item \textbf{Peek.} $\kw{for}(p \twoheadleftarrow x)\,P$ is a receive whose
+table entry has a peek bit. A commit removes the receive and leaves the send.
+\end{itemize}
+The rule becomes: a commit removes the send unless the send is persistent or
+the receive is a peek, and removes the receive unless the receive is
+persistent. A persistent send that meets a persistent receive commits for
+ever; the node has the same hazard, and the compiler warns where the two can
+meet on one channel (\diag{W-PERSIST-LOOP}).
+
+\paragraph{Fallback for peek.} Without the bit,
+\[
+\sem{\kw{for}(p \twoheadleftarrow x\ \kw{where}\ C)\,P} \;=\;
+  \forw{\sem{p}}{\sem{x}}{C}{(\,\snd{\sem{x}}{\hat{p}} \cpar \sem{P}\,)}
+\]
+where $\hat{p}$ is the term $p$ reads back to. The datum is absent between
+the commit and the arrival of the copy. No kernel process can test for
+absence, so the gap is not observable, with one exception. If the datum was a persistent send, the copy is a second, linear
+datum: the fallback is refused in any program that contains a persistent
+send. There is no fallback for the persistent send (\diag{E-PERSIST-SEND}).
+
+\subsection{What a join requires}
+
+$\kw{for}(p_1 \leftarrow x_1 \mathbin{\&} \dots \mathbin{\&} p_m \leftarrow x_m\ \kw{where}\ \psi)\,P$
+fires when a datum is available on every channel, all the patterns match, and
+the clause holds of all the bindings together. It takes all $m$ data or none.
+
+Single-channel receives do not give that. Taking the data one channel at a
+time commits to the first before the second is known to exist, and a datum
+taken early is withheld from every other receive that could have used it. A
+sequential lowering is therefore a \emph{refinement}: everything it does the
+source can do, but it can stop where the source could go on. \dec{5} does not
+allow one.
+
+\subsection{Local joins (\dec{11}, \xr{3})}
+
+The machine's arbitration is local to a tile, and a tile can take several
+sends in one commit as easily as one, provided they all rest in it. The first
+request is a receive entry with up to $J$ binds whose channels are all owned
+by the tile that holds it, one clause over all the bindings, and a commit
+that chooses one send per bind. A candidate is then a tuple of sends with a
+solution of the patterns and the clause, and the rule that no candidate is
+pruned applies to candidates so defined.
+
+When a join is exploded its channels are closed names, so the tile knows
+their owners and knows whether the join is local. The compiler's work is to
+know it earlier: to arrange that joins are local where it can, and to say
+which are not. Pass F7 computes for each channel expression a \emph{home}.
+\begin{itemize}
+\item A symbol's home is a placement variable, one per symbol.
+\item A fresh name bound in the body of a receive has the home of that
+receive's channel, because a body is exploded by the tile that committed it,
+and that tile mints the name and owns it (\xr{1}).
+\item A variable bound by a pattern, a channel that arrived in a message, has
+the home its \emph{confinement} gives it.
+\end{itemize}
+
+\paragraph{Confinement.} For a channel variable $y$, bound by a receive on a
+channel $x$, the compiler computes the set of names $y$ can be bound to.
+\begin{itemize}
+\item If $x$ is confined, in the sense that it is fresh or a symbol and never
+leaves subject position, every send on $x$ is in the program. The values of
+$y$ are then what those sends carry in $y$'s position: symbols, fresh names
+from known \kw{new} sites, or other variables, whose values are found the
+same way.
+\item The result is a finite set of \emph{origins}, each a symbol or a
+\kw{new} site, or the verdict that $y$ is unconfined: some value reaches it
+from a send the compiler cannot see, or from a name computed by quotation.
+\item A parameter may also be \emph{declared} confined to a namespace, by a
+structural formula of the kind the namespace map is made of (\hw~\S6.2). The
+compiler then checks every visible send against the formula and refuses one
+that fails it (\diag{E-CONFINE}); sends it cannot see are the declarer's
+promise. The surface form of the declaration is open.
+\end{itemize}
+A confined variable has a home when all its origins have the same home, after
+equating placement variables.
+
+\paragraph{Three verdicts.} For each join the compiler reports one of:
+\begin{description}
+\item[local] All its channels have one home. The equations between placement
+variables that this required are passed to placement
+(Section~\ref{sec:placement}) as constraints. The join is a local join
+receive.
+\item[bounded] Its channels are confined but their homes differ, or placement
+could not honour the equations within its load limits. The tiles that can be
+involved are known, and placement puts them near each other.
+\item[open] Some channel is unconfined. The tiles are known only at run time.
+\end{description}
+Bounded and open joins are distributed joins, below.
+
+\begin{obligation}[Locality]\label{co:join}
+In every reachable state of a compiled image, the channels of every join the
+compiler reported local are owned by one tile.
+\end{obligation}
+
+\subsection{Distributed joins (\dec{11}, \xr{10})}
+
+A join whose channels are owned by more than one tile is run by reservation.
+The request is stated by what the protocol must guarantee, with a mechanism
+that meets it; the mechanism is the hardware specification's to fix.
+
+\begin{description}
+\item[Home.] The join rests in the tile that owns the channel of its first
+bind. The compiler orders the binds so that this is the tile where most of
+the join's channels live.
+\item[Proxies.] For each bind whose channel another tile owns, the home tile
+sends that tile a \emph{proxy}: an entry in its receive table that names the
+join and carries the bind's pattern program, which every tile has, since
+static code is replicated.
+\item[Reservation.] A tile holding a send that matches a proxy may
+\emph{lend} it: the send is marked busy, as a send under a multi-cycle match
+already is, and its payload travels to the home tile as a term stream. While
+it is lent no other receive can take it.
+\item[Test and commit.] When the home tile holds a candidate for every bind,
+local or lent, it runs the clause over all the bindings. If the clause holds
+it commits: it tells each lender to remove the send, unless the send is
+persistent, and to remove the proxy, unless the join is persistent, and it
+explodes the body. If the clause does not hold it releases the loans.
+\end{description}
+
+Three rules keep this correct.
+\begin{itemize}
+\item \textbf{No waiting while holding.} Loans are requested in ascending
+order of tile, and only when every bind has a matching send in view; a loan
+that cannot proceed is released at once. Two joins can therefore not each
+hold what the other needs.
+\item \textbf{Every choice is arbitrated.} Which send a lender offers, and
+which combination the home tile tests, pass through the arbiters, with no
+candidate pruned. A lender chooses between lending a send and committing it
+to a local receive as it chooses between any two candidates.
+\item \textbf{Everything is logged.} Loans, releases and confirmations are
+records in the tiles' decision logs, so that replay holds and a checker can
+see that a released loan changed nothing.
+\end{itemize}
+
+\begin{obligation}[Distributed joins]\label{co:djoin}
+A distributed join takes one send for every bind or takes none; a loan that
+is released leaves the array standing for the same process as before it was
+made; every candidate of the join is committed with nonzero probability
+while it remains a candidate; and the array is not reported quiescent while
+some join has a combination of available sends that has not been tested
+since the tables involved last changed.
+\end{obligation}
+
+What this costs. A commit of a distributed join is at least one round trip
+across the mesh per remote bind, against a single cycle for a local one, and
+a failed test costs the same. The requirement that races be local
+(\hw~\S6.2) no longer holds of a send that a proxy can claim: its fate is
+decided in two tiles. The compiler reports every bounded and open join
+(\diag{W-JOIN-REMOTE}) with the reason it could not be made local, which is
+usually a single send the analysis could not see.
+
+\paragraph{The forager.} The listing in the non-negative-real note joins
+\kw{spec} with a \kw{specimen} channel passed to its contract. If every call
+of the contract is in the program and passes a channel minted where
+placement can put it with \kw{spec}, the join is local. Otherwise it is a
+distributed join. Either way it compiles.
+
+\paragraph{Sequential acquisition.} Joins that the compiler itself generates,
+in \kw{foreach} and in concurrent \kw{let}, are on administrative channels
+that have no other receiver, and their clauses do not relate the data of
+different channels. For those, a datum taken early could have gone nowhere
+else, taking the channels in turn is exact, and the compiler does so without
+\xr{3}. It is never used for a join written in the source.
+
+\subsection{\kw{select} (\dec{12})}
+
+$\kw{select}\,\{\,p_i \leftarrow x_i \Rightarrow P_i\,\}_{i \le n}$ fires one
+branch and discards the rest. With a lock $\ell$ holding one Boolean:
+\[
+\begin{array}{l}
+\kw{new}\ \ell\ \kw{in}\ (\ \snd{\ell}{\tru} \cpar \prod_{i}\ \kw{for}(\sem{p_i \leftarrow x_i})\ \kw{for}(b \leftarrow \ell)\ (\ \snd{\ell}{\fls} \cpar S_i\ )\ )\\[3pt]
+S_i \;=\; \kw{decide}\ \{\, \drp{b} \Rightarrow \sem{P_i} ;\ \bnot\drp{b} \Rightarrow \snd{\sem{x_i}}{\hat{p}_i} \,\}
+\end{array}
+\]
+Each branch takes its datum, then the lock. The first to take the lock finds
+\tru, leaves \fls, and runs. Every later branch finds \fls, leaves \fls, and
+puts its datum back. A losing branch runs once and is gone, so there is no
+retry and no divergence.
+
+\begin{remark}[\kw{select} leaves a residue]\label{rem:select}
+A branch whose channel never delivers stays in its tile's receive table, and
+the lock's last send stays in a send table. The calculus cannot withdraw a
+receive, so this is true of any encoding, the join form included. A program
+that selects in a loop over channels that stay silent fills a table
+(\diag{W-SELECT-RESIDUE}). The lock itself could be reclaimed by the machine:
+see the note on dead channels in Section~\ref{sec:requests}.
+\end{remark}
+
+The withholding of a loser's datum is the same unobservable gap as in the
+peek fallback.
