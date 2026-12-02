@@ -64,9 +64,9 @@ def claim(name, got, want):
 # ---------- Theory Locks (examples 1 and 2) ----------
 OPENS = {('k1', 'l1'), ('k2', 'l1'), ('k3', 'l2')}
 def locks(t, l):
-    if t in ('k1', 'k2', 'k3') and l[0] == 'try':            # <try _ L>
+    if t in ('k1', 'k2', 'k3') and l[0] == 'try':            # <try [] L>
         return [('opened', 1)] if (t, l[1]) in OPENS else []
-    if t[0] == 'pack' and l[0] == 'use':                     # <use _ L>
+    if t[0] == 'pack' and l[0] == 'use':                     # <use [] L>
         return [(('try', t[1], l[1]), 1)]
     if t[0] == 'try' and l == 'tau':
         return [('opened', 1)] if (t[1], t[2]) in OPENS else []
@@ -76,9 +76,9 @@ opened = ('pat', lambda t: t == 'opened')
 print('Locks')
 valid = ('dia', ('use', 'l1'), ('dia', 'tau', opened))
 for k, want in (('k1', True), ('k2', True), ('k3', False)):
-    claim(f'pack {k} |= <use _ l1><> opened', sat(locks, 'Set', ('pack', k), valid), want)
+    claim(f'pack {k} |= <use [] l1><> opened', sat(locks, 'Set', ('pack', k), valid), want)
 keyok = ('dia', ('try', 'l1'), opened)
-claim('k2 |= <try _ l1> opened', sat(locks, 'Set', 'k2', keyok), True)
+claim('k2 |= <try [] l1> opened', sat(locks, 'Set', 'k2', keyok), True)
 S = reach(locks, LL, ['k1', 'k2', 'k3', ('pack', 'k1'), ('pack', 'k2'), ('pack', 'k3')])
 c = bisim_classes(locks, LL, S)
 claim('pack k1 ~ pack k2 (behavioural labels only)', c[('pack', 'k1')] == c[('pack', 'k2')], True)
@@ -106,11 +106,11 @@ print('Proc')
 for n, t, w in (('t1', t1, (True, True, True)), ('t2', t2, (True, True, False))):
     claim(f'{n}: trace-b, trace-c, branching', (sat(proc, 'Set', t, tr_b), sat(proc, 'Set', t, tr_c), sat(proc, 'Set', t, br)), w)
 claim('t1, t2 trace equivalent', traces(proc, PL, t1, 3) == traces(proc, PL, t2, 3), True)
-claim('Bag: a.0+a.0 |= <[a]_;2> true', sat(proc, 'Bag', t3, ('dia', a_, T, 2)), True)
-claim('Bag: a.0 |= <[a]_;2> true', sat(proc, 'Bag', pre('a', ()), ('dia', a_, T, 2)), False)
+claim('Bag: a.0+a.0 |= <[a][];2> true', sat(proc, 'Bag', t3, ('dia', a_, T, 2)), True)
+claim('Bag: a.0 |= <[a][];2> true', sat(proc, 'Bag', pre('a', ()), ('dia', a_, T, 2)), False)
 claim('Set: a.0+a.0 ~ a.0', (lambda cl: cl[t3] == cl[pre('a', ())])(bisim_classes(proc, PL, reach(proc, PL, [t3, pre('a', ())]))), True)
-claim('t4 |= <[a]_> not <[b]_> true', sat(proc, 'Set', t4, neg), True)
-claim('t5 |= <[a]_> not <[b]_> true', sat(proc, 'Set', t5, neg), False)
+claim('t4 |= <[a][]> not <[b][]> true', sat(proc, 'Set', t4, neg), True)
+claim('t5 |= <[a][]> not <[b][]> true', sat(proc, 'Set', t5, neg), False)
 
 # ---------- Theory Sigma (examples 4, 5, 7) ----------
 def sigma(weights, nonces=('r1', 'r2')):
@@ -125,7 +125,7 @@ def sigma(weights, nonces=('r1', 'r2')):
                 out += [(('run', s), w) for s, w in lts(t[1], 'tau')]               # Ctx
                 if t[1][0] == 'com': out += [(('acc', t[1][2], c), 1) for c in ('c0', 'c1')]  # Chal0, Chal1
                 if t[1][0] == 'bluff': out += [(('acc', t[1][1], t[1][2]), 1), (('rej',), 1)]  # ChalB, RejB
-        elif l == 'run':                                     # <run _>, schema of Chal0/Chal1
+        elif l == 'run':                                     # <run []>, schema of Chal0/Chal1
             if t[0] == 'com': out += [(('acc', t[2], c), 1) for c in ('c0', 'c1')]
             if t[0] == 'bluff': out += [(('acc', t[1], t[2]), 1), (('rej',), 1)]
         elif l[0] == 'ask':
@@ -144,10 +144,10 @@ print('Sigma')
 claim('honest, cheater |= phi_V', (sat(uni, 'Set', h, phiV), sat(uni, 'Set', ch, phiV)), (True, True))
 claim('honest, cheater trace equivalent', traces(uni, SL, h, 3) == traces(uni, SL, ch, 3), True)
 claim('honest, cheater |= phi_E', (sat(uni, 'Set', h, phiE), sat(uni, 'Set', ch, phiE)), (True, False))
-claim('honest, cheater |= <> not <ask c0 _> true', (sat(uni, 'Set', h, refuse), sat(uni, 'Set', ch, refuse)), (False, True))
+claim('honest, cheater |= <> not <ask c0 []> true', (sat(uni, 'Set', h, refuse), sat(uni, 'Set', ch, refuse)), (False, True))
 for q, want in ((F(1), (True, False)), (F(1, 2), (True, True))):
     f = ('dia', 'tau', ('dia', ask0, T), q)
-    claim(f'Dist: honest, cheater |= <;{q}><ask c0 _> true', (sat(uni, 'Dist', h, f), sat(uni, 'Dist', ch, f)), want)
+    claim(f'Dist: honest, cheater |= <;{q}><ask c0 []> true', (sat(uni, 'Dist', h, f), sat(uni, 'Dist', ch, f)), want)
 isacc = ('pat', lambda t: t[0] == 'acc')
 for q, want in ((F(1), (True, False)), (F(1, 2), (True, True))):
     f = ('dia', 'tau', ('dia', 'tau', isacc, q), F(1))
