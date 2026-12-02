@@ -1,0 +1,162 @@
+// breath.rho --- the minimal respiratory world: three members, two token
+// colours, one roll, one revocation.
+//
+// Companion listing for "Breath and Consent".  Written in the same surface
+// as polity.rho (f1r3lang, cost-accounted):
+//
+//    for(p <- c & q <- d where G)   a join: both receipts or neither;
+//                                   a failed guard leaves the messages
+//    for(p <<- c)                   a peek: read without consuming
+//    for(p <= c)                    a persistent receipt
+//
+// Every token stack is LOCATED: it is a message on a channel, and the right
+// to spend from it is exactly the right to receive on that channel.
+//
+// Colours.  Two signatures are in play:
+//    "R"   reductant.  Prey profile: a stock.  Exhaustible, exclusive,
+//          accumulable.  It persists across epochs on the member's purse.
+//    "X"   oxidant.    Source profile: a ration.  Issued per registered
+//          member per epoch on a channel whose NAME CONTAINS THE EPOCH,
+//          so an unspent ration is not forbidden next epoch --- it is
+//          merely unreachable.
+// Both are linear: a token is consumed by the receive that reads it.
+//
+// Yields.  One R with one X does YA = 15 units of work.  One R alone does
+// YF = 1 unit and leaves a residue on the shared lumen.
+
+new roll,            // the register of members: the unrestricted zone
+    members,         // the roll's state, held as one located message
+    admit, revoke,   // capabilities of the COLLECTIVE, never of a member
+    issue,           // per-epoch dereliction of membership into a ration
+    purse,           // root of the located R stacks
+    respire,         // the co-signed engine:   R (x) X  |->  YA work
+    ferment,         // the unsigned engine:    R        |->  YF work (x) Z
+    work,            // where work lands
+    lumen,           // the shared boundary namespace that receives residue
+    stdout(`rho:io:stdout`)
+in {
+
+  // ==================================================================
+  // 0.  The roll.  Membership is a persistent, non-rivalrous claim.
+  //     Reading it is a peek and does not deplete it.  Admission and
+  //     revocation rewrite it, and are held by the collective.
+  // ==================================================================
+
+  members!(Set("a", "b", "c")) |
+
+  contract roll(@m, ret) = {
+    for (@ms <<- members) { ret!(ms.contains(m)) }
+  } |
+
+  contract admit(@m)  = { for (@ms <- members) { members!(ms.add(m)) } } |
+  contract revoke(@m) = { for (@ms <- members) { members!(ms.delete(m)) } } |
+
+  // ==================================================================
+  // 1.  The issue.  Each epoch, each registered member receives one
+  //     quantum of X on the located stack
+  //
+  //         x_m^e  =  @[*roll, e, m]
+  //
+  //     Nothing is minted that the roll did not already entail.  The
+  //     ration is a SOURCE keyed to membership.  A member struck from
+  //     the roll is not punished; it is simply not issued to.
+  // ==================================================================
+
+  contract issue(@e, @m, @quantum) = {
+    new ok in {
+      roll!(m, *ok) |
+      for (@registered <- ok where registered == true) {
+        @[*roll, e, m]!(("X", m, e, quantum))
+      }
+    }
+  } |
+
+  // ==================================================================
+  // 2.  Respiration.  THE CO-SIGNED ENGINE.  The join demands a unit of
+  //     the member's own stock AND a unit of this epoch's ration, both
+  //     or neither.  The stock is the member's; the ration is the
+  //     collective's.  A member that cannot live without the second
+  //     leg has consented, narrowly, to be governed through it.
+  //
+  //     NOTE the guard.  It inspects the token and the epoch, not the
+  //     caller: a send carries no sender.  Whoever holds x_m^e respires
+  //     on m's ration.  The object of a breach is the CHANNEL.
+  // ==================================================================
+
+  contract respire(@m, @e, ack) = {
+    for (@("R", r) <- @[*purse, m] & @("X", who, ep, x) <- @[*roll, e, m]
+         where r >= 1 and x >= 1 and ep == e) {
+      @[*purse, m]!(("R", r - 1)) |
+      @[*roll, e, m]!(("X", who, ep, x - 1)) |
+      work!((m, e, 15)) | ack!("respired")
+    }
+  } |
+
+  // ==================================================================
+  // 3.  Fermentation.  THE UNSIGNED ENGINE.  Stock alone, no consent.
+  //     It is not forbidden.  It is discounted fifteen to one, and it
+  //     writes a residue onto a name the whole colony shares --- which
+  //     is the thing an auditor can look for.
+  // ==================================================================
+
+  contract ferment(@m, @e, ack) = {
+    for (@("R", r) <- @[*purse, m] where r >= 1) {
+      @[*purse, m]!(("R", r - 1)) |
+      work!((m, e, 1)) | lumen!(("Z", m, e)) | ack!("fermented")
+    }
+  } |
+
+  // ==================================================================
+  // 4.  THE FORBIDDEN EDGE.  A standing forwarder onto another member's
+  //     ration.  It is one persistent contract; nothing in the calculus
+  //     prevents anyone from writing it.  Bought once, it serves every
+  //     epoch of its tenure --- a vessel, not a purchase --- and unlike
+  //     a per-epoch sale it remains in the term where it can be seen.
+  // ==================================================================
+
+  // new vessel in {
+  //   contract vessel(@e, ack) = {
+  //     // "c" respires on "a"'s ration, every epoch, for as long as
+  //     // the forwarder stands
+  //     for (@("R", r) <- @[*purse, "c"] & @("X", who, ep, x) <- @[*roll, e, "a"]
+  //          where r >= 1 and x >= 1 and ep == e) {
+  //       @[*purse, "c"]!(("R", r - 1)) |
+  //       @[*roll, e, "a"]!(("X", who, ep, x - 1)) |
+  //       work!(("c", e, 15)) | ack!("respired on a's ration")
+  //     }
+  //   }
+  // } |
+
+  // ==================================================================
+  // 5.  Two epochs.  "c" is by far the richest member.  At the end of
+  //     epoch 0 the collective strikes "c" from the roll.
+  // ==================================================================
+
+  @[*purse, "a"]!(("R", 4)) |
+  @[*purse, "b"]!(("R", 4)) |
+  @[*purse, "c"]!(("R", 4000)) |
+
+  new ack in {
+    // epoch 0: everyone is issued to, everyone respires
+    issue!(0, "a", 2) | issue!(0, "b", 2) | issue!(0, "c", 2) |
+    respire!("a", 0, *ack) | respire!("b", 0, *ack) | respire!("c", 0, *ack) |
+
+    for (_ <- ack; _ <- ack; _ <- ack) {
+      revoke!("c") |
+
+      // epoch 1: the roll no longer entails a ration for "c"
+      issue!(1, "a", 2) | issue!(1, "b", 2) | issue!(1, "c", 2) |
+      respire!("a", 1, *ack) | respire!("b", 1, *ack) |
+
+      // this join parks for ever: "c" holds 3999 R and no X of epoch 1.
+      // Its unspent X of epoch 0 still exists, on a name nothing in
+      // epoch 1 receives on.
+      respire!("c", 1, *ack) |
+
+      // what remains open to "c" is the unsigned engine, at 1 in 15,
+      // with a residue the colony can read
+      ferment!("c", 1, *ack) |
+      for (@("Z", m, e) <= lumen) { stdout!(["residue from", m, "epoch", e]) }
+    }
+  }
+}
