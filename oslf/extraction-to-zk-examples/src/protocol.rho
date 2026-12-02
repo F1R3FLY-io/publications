@@ -1,0 +1,37 @@
+// Example 6. A three-move protocol in the control flow sublanguage.
+// Toy additive group: n = 23, G = 5, witness w = 7, public X = (w * G) % n = 12.
+// The group is additive, so X / G recovers w directly. No security is claimed.
+
+new nonce, com, chal, token, accept, witness in {
+
+  // the prover's choice is a race for a nonce
+  nonce!( 3 ) | nonce!( 11 ) | nonce!( 19 ) |
+
+  // PROVER
+  new rw in {
+    token!( *rw ) |                            // the rewind token goes to its holder
+    for( @r <- nonce ) {
+      com!( (r * 5) % 23 ) |
+      // linear: one challenge is answered for this commitment
+      for( @c, ret <- chal ) { ret!( (r + c * 7) % 23 ) } |
+      // persistent: the rewind service, reachable only through the token
+      for( @c, ret <= rw )   { ret!( (r + c * 7) % 23 ) }
+    }
+  } |
+
+  // VERIFIER: a single run, checked in the where clause
+  for( @a <- com ) {
+    new ret in {
+      chal!( 4, *ret ) |
+      for( @z <- ret where (z * 5) % 23 == (a + 4 * 12) % 23 ) { accept!( true ) }
+    }
+  } |
+
+  // EXTRACTOR: holds the token, asks twice about one commitment
+  for( rw <- token ) {
+    new r0, r1 in {
+      rw!( 4, *r0 ) | rw!( 5, *r1 ) |
+      for( @z0 <- r0 & @z1 <- r1 ) { witness!( (z1 - z0 + 23) % 23 ) }
+    }
+  }
+}

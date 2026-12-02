@@ -1,0 +1,515 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.1in]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{verbatim}
+\usepackage{upquote}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=black]{hyperref}
+
+\theoremstyle{definition}
+\newtheorem{finding}{Finding}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\rhoc}{rho calculus}
+\newcommand{\dia}[1]{\langle #1\rangle}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\Fv}{\mathsf{F}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.15}
+\makeatletter
+\renewcommand{\verbatim@font}{\ttfamily\small}
+\makeatother
+
+\title{\textbf{From Extraction to Zero Knowledge}\\[4pt]
+\large Seven examples in f1r3lang\\[2pt]
+\normalsize A companion to \emph{Who Is Looking?}, written against\\
+\emph{Operational Semantics in Logical Form} and the OSLF checker specification, draft 0.1}
+\author{L.G. Meredith\\ F1R3FLY.io}
+\date{1 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+\emph{Who Is Looking?}~\cite{wil} argued that program extraction and zero
+knowledge are two settings of one dial, the observer. This note turns the dial
+by hand in f1r3lang. Seven small examples, over three theories and one
+process, run from a receiver that takes the witness out of a proof by pattern
+matching to a verifier that completes a three-move protocol and learns only
+that it was accepted. Each example is a for-comprehension whose \code{where}
+clause carries a condition of the logic generated from a theory, in the form
+fixed by the checker specification~\cite{spec}: the continuation fires exactly
+when the condition holds of the term received. The examples have two uses.
+They show the spectrum in running syntax. And they test the specification:
+writing them surfaced six places where the draft needs a decision, one of
+which decides whether the zero-knowledge end of the spectrum can be enforced
+at all.
+\end{abstract}
+
+\section{What is being varied}
+
+The acceptance criterion of the checker specification is
+\begin{verbatim}
+  for( u <- x where c( u ) )P | x!( t )
+\end{verbatim}
+which triggers \code{P} just when $c(t)$ is satisfied. Three things can be
+varied around that one line.
+
+\begin{description}[leftmargin=1.4em,itemsep=2pt]
+\item[What is sent.] The whole proof, as a term of a theory, or only the
+messages of a protocol in which the proof takes part.
+\item[What the logic may name.] The \code{observes} entry of the theory's
+\code{Logic} block: \code{all} gives the structural connectives over every
+first-order constructor, \code{none} leaves only the behavioural modalities.
+\item[Which collection gathers the derivations.] \code{Set} asks whether a
+transition exists, \code{Bag} how many there are, \code{Dist} with what
+probability.
+\end{description}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}rL{3.5cm}L{2.2cm}L{1.6cm}Y@{}}
+\toprule
+& \textbf{Example} & \textbf{Sent} & \textbf{Logic} & \textbf{What the receiver ends up with}\\
+\midrule
+1 & Full extraction & proof term & \code{all}, \code{Set} & the witness\\
+2 & Truncation & proof term & \code{none}, \code{Set} & validity; two witnesses made indistinguishable\\
+3 & One pair, two verdicts & process term & \code{none}, \code{Set}/\code{Bag} & depends on the connectives it may use\\
+4 & Knowledge & prover term & \code{none}, \code{Dist} & knowledge as a formula; soundness error as a threshold\\
+5 & No choice & prover term & \code{none} & the same, with restart doing the work of rewind\\
+6 & The protocol itself & messages only & arithmetic guard & acceptance; the token holder gets the witness\\
+7 & Grades & view term & \code{none}, \code{Dist} & perfect simulation; a measured leak when the nonce is biased\\
+\bottomrule
+\end{tabularx}
+\caption{The seven examples.}
+\label{tab:glance}
+\end{table}
+
+\paragraph{Conventions and status.}
+Theories are written in the \code{Module}/\code{Theory} syntax of the worked
+example in~\cite{spec}. Conditions use the surface that specification
+proposes: \code{<K> phi} for a context-labelled modality with the hole written
+\code{\$\{\_\}}, \code{<> phi} for an internal step, \code{<K; r> phi} for a
+threshold, and \code{\$\{? phi\}} for a condition hole. The propositional
+connectives are written \code{and}, \code{or}, \code{not}. Qualified templates
+use the prefixes \code{lk}, \code{pc} and \code{sg} for the three theories;
+how a prefix is bound to an installed theory is assumed, not specified here.
+
+There is no implementation of the checker yet. Every verdict below was worked
+by hand from the semantics of~\cite{spec} (derivations as straddling matches,
+R-SEM-1 and R-SEM-2) and then confirmed by a small reference evaluator that
+models the transition systems of the four theories directly. The evaluator and
+its output are in the source bundle; all forty of its checks pass. It is a
+check on the hand evaluation. It is not a check on the specification's
+machinery, and the process of Example~6 has not been executed.
+
+\section{Example 1: full extraction}
+
+The theory \code{Locks} has keys, locks, and a proof constructor \code{pack}
+that wraps a key. A statement is ``some key opens \code{l1}''. A proof of it
+is \code{pack k} for a key \code{k} that does.
+
+\verbatiminput{src/locks.module}
+
+\noindent
+Two keys open \code{l1}, so the statement has two witnesses. The receiver
+destructures the proof in its bind pattern and checks the component
+behaviourally:
+\begin{verbatim}
+  for( @lk:Prf`pack ${k:Key}` <- x
+       where k matches <lk:St`try ${_} l1`> lk:St`opened` ) { out!( k ) }
+  | x!( lk:Prf`pack k2` )
+\end{verbatim}
+The label \code{try \$\{\_\} l1} is an instance of the schemata contributed by
+\code{Open11} and \code{Open21} at the key position, so it denotes the union of
+their derivations. For $t = \code{k2}$ there is one: \code{Open21} matches
+\code{try k2 l1}, using \code{try} and \code{l1} from the context and \code{k2}
+from the term, with target \code{opened}. The verdict is $\T$ and \code{k2} is
+sent on \code{out}.
+
+This is the Curry--Howard end. Validity is a behavioural condition. Extraction
+is the bind pattern. With \code{observes = all} the same check can be written
+as a structural condition with no capture,
+\begin{verbatim}
+  where u matches lk:Prf`pack ${? <lk:St`try ${_} l1`> true}`
+\end{verbatim}
+and by the full-observation corollary of~\cite{oslf} the logic is then adequate
+for equality modulo the equations: \code{pack k1} and \code{pack k2} are
+separated by the formulae \code{pack(k1)} and \code{pack(k2)}.
+
+\section{Example 2: truncation}
+
+Change one line of the theory, to \code{observes = none}. The structural
+condition above is now refused at lowering (R-SYN-6). What remains is to test
+the proof against the lock without naming its inside:
+\begin{verbatim}
+  for( @u <- x
+       where u matches <lk:St`use ${_} l1`> <> lk:St`opened` ) { ok!( true ) }
+\end{verbatim}
+\code{use \$\{\_\} l1} is an instance of the \code{Unpack} schema at the proof
+position. On \code{pack k1} it has one derivation, to \code{try k1 l1}, which
+takes an internal step to \code{opened}.
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \code{pack k1} & \code{pack k2} & \code{pack k3}\\
+\midrule
+\code{<use \_ l1> <> opened} & $\T$ & $\T$ & $\Fv$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+More is true. In the transition system with behavioural labels only,
+\code{pack k1} and \code{pack k2} are bisimilar, and so are \code{k1} and
+\code{k2}; \code{pack k3} is in a different class. So no condition of the
+\code{observes = none} logic separates the two valid proofs. This is witness
+indistinguishability, obtained by gating observation, and it is the static,
+perfect grade of~\cite{wil}: a truncated type whose inhabitant can be used but
+not opened.
+
+\begin{finding}[Patterns pass through the gate]\label{f:patterns}
+The receiver in Example~1 did not need \code{observes = all}. Its bind pattern
+opened the proof, and R-SYN-3 permits term patterns over every constructor.
+The specification says as much: the observation signature restricts the logic
+and is not yet a security boundary (decision D-ocaps). The examples make the
+cost concrete. Every indistinguishability claim in this note holds for the
+pattern-free fragment and fails the moment a term pattern is allowed on an
+intermediate state. Until patterns in guards and binds are made subject to the
+observation signature, Example~2 is a property of the logic and not of the
+language.
+\end{finding}
+
+\section{Example 3: one pair, two verdicts}
+
+\code{Proc} is a theory of finite nondeterministic processes with an
+experiment constructor: \code{[x]p} presses button \code{x} on \code{p}.
+
+\verbatiminput{src/proc.module}
+
+\noindent
+The label \code{[a]\$\{\_\}} plays the part of $\dia{a}$. Its derivations on a
+term are the matches of \code{Press} modulo associativity, commutativity and
+unit, one for each summand prefixed by \code{a}. Take the classical pair
+\[
+t_1 = \code{a.(b.0 + c.0)} \qquad t_2 = \code{(a.b.0 + a.c.0)}
+\]
+and three conditions:
+\begin{verbatim}
+  trace-b    <pc:Pr`[a]${_}`> <pc:Pr`[b]${_}`> true
+  trace-c    <pc:Pr`[a]${_}`> <pc:Pr`[c]${_}`> true
+  branching  <pc:Pr`[a]${_}`> ( <pc:Pr`[b]${_}`> true and <pc:Pr`[c]${_}`> true )
+\end{verbatim}
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & trace-b & trace-c & branching\\
+\midrule
+$t_1$ & $\T$ & $\T$ & $\T$\\
+$t_2$ & $\T$ & $\T$ & $\Fv$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The two terms have the same traces, so a receiver confined to chains of
+modalities fires on both. A receiver allowed one conjunction beneath a modality
+fires on $t_1$ only. That conjunction is the undo of~\cite{wil}: checking both
+conjuncts needs the state after \code{a} twice.
+
+Two further rungs come from the same theory.
+
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+\item \emph{Negation.} \code{(a.b.0 + a.0)} and \code{a.b.0} simulate each
+other and are not bisimilar. The condition
+\code{<[a]\_> not <[b]\_> true} holds of the first and fails of the second.
+Seeing a refusal is a separate power from repeating an observation.
+\item \emph{Counting.} With \code{collection = Bag}, the threshold condition
+\code{<[a]\_; 2> true} holds of \code{(a.0 + a.0)} and fails of \code{a.0}.
+With \code{collection = Set} the two are bisimilar and the threshold is a
+lowering error. The collection is part of what the observer can see.
+\end{itemize}
+
+\begin{finding}[Variables shared across the hole]\label{f:shared}
+In \code{Press} the variable \code{X} occurs both in the context
+\code{[X]\$\{\_\}} and in the pattern that fills the hole. R-GEN-2 lists as
+parameters the variables free in the context and not in the hole pattern, which
+leaves \code{X} unclassified. The examples assume that a closed action written
+in the context fixes it. The same situation arises for \code{C} in \code{Forge}
+below. The specification should say so.
+\end{finding}
+
+\begin{finding}[No way to declare a fragment]\label{f:fragment}
+The verifier's discipline in~\cite{wil} is the trace fragment. The \code{Logic}
+block can restrict the structural connectives, through \code{observes}, and
+the weights, through \code{collection}. It cannot restrict the propositional
+connectives. A receiver confined to chains of modalities exists here only by
+the author's restraint. An entry such as \code{connectives = chain | positive
+| full} would let a theory declare which point of the spectrum its logic sits
+at, and the generation report could then say which equivalence adequacy is
+claimed for.
+\end{finding}
+
+\section{Example 4: knowledge is a formula}
+
+\code{Sigma} is a symbolic three-move protocol. An honest prover with a witness
+commits by choosing a nonce, then answers whatever challenge it is asked. A
+bluffing prover has no witness. It guesses the challenge when it commits and
+can answer only its guess. An accepting transcript \code{acc r c} records the
+nonce and the challenge and never mentions the witness.
+
+\verbatiminput{src/sigma.module}
+
+\noindent
+Write $h$ for \code{prover w1} and $b$ for \code{cheater}. Consider
+\begin{verbatim}
+  phi_V   <> <sg:St`ask c0 ${_}`> true
+  phi_E   <> ( <sg:St`ask c0 ${_}`> true and <sg:St`ask c1 ${_}`> true )
+\end{verbatim}
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & $h$ & $b$\\
+\midrule
+\code{phi\_V}, and the same with \code{c1} & $\T$ & $\T$\\
+\code{phi\_E} & $\T$ & $\Fv$\\
+\code{<> not <ask c0 \_> true} & $\Fv$ & $\T$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+$h$ and $b$ have the same label sequences. For each nonce and each challenge
+both can produce the transcript \code{acc r c}. What $b$ cannot do is answer
+both challenges from one commitment, and \code{phi\_E} says exactly that. So
+the proposition ``this prover knows'' is a formula of the logic with a
+conjunction beneath a modality, and it separates a pair of terms that the
+chain fragment identifies. This replaces the binder-scope presentation of
+\cite[\S5.2]{wil} with something sharper: the two disciplines are told apart
+by a pair of provers, not by where a quantifier sits.
+
+The third row is the single-run observer who can see refusal. It also
+separates the pair, which is as it should be: a verifier does sometimes catch
+a bluff. How often is a question for the \code{Dist} collection.
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & $h$ & $b$\\
+\midrule
+\code{<; 1> <ask c0 \_> true} & $\T$ & $\Fv$\\
+\code{<; 1/2> <ask c0 \_> true} & $\T$ & $\T$\\
+\code{run}: accepted with probability at least $1$ & $\T$ & $\Fv$\\
+\code{run}: accepted with probability at least $1/2$ & $\T$ & $\T$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Under the uniform decoration the bluffing prover survives a challenge with
+probability exactly $1/2$. The soundness error of the protocol is a threshold
+at which a condition changes its verdict. The last two rows state the same
+thing for the composed system \code{run s}, as
+\code{<; 1> <; q> sg:St\textasciigrave{}acc \$\{\_\} \$\{\_\}`}.
+
+\begin{remark}[Holding the term is holding undo]
+Any receiver to whom $h$ is \emph{sent} can check \code{phi\_E}. The checker
+evaluates both conjuncts on the same successor, so shipping the prover as a
+term confers the extractor's power whatever \code{observes} says. Sending the
+term is the Curry--Howard end of the spectrum even when the term is a process.
+The zero-knowledge end requires that the prover not be sent. That is
+Example~6.
+\end{remark}
+
+\begin{finding}[Threshold on the internal step]\label{f:tau}
+The specification gives \code{<> phi} and \code{<K; r> phi}. It does not give
+the spelling of a threshold on the internal step. The examples write
+\code{<; r> phi}.
+\end{finding}
+
+\section{Example 5: no choice, no zero knowledge}
+
+Delete \code{Pick2} from \code{Sigma}. The honest prover now has one
+commitment. Two separate single runs, one for each challenge, return
+\code{acc r1 c0} and \code{acc r1 c1}: two accepting transcripts with the same
+commitment, which is what special soundness consumes. The top-level
+conjunction
+\begin{verbatim}
+  ( <> <sg:St`ask c0 ${_}`> sg:St`acc r1 c0` )
+  and ( <> <sg:St`ask c1 ${_}`> sg:St`acc r1 c1` )
+\end{verbatim}
+holds, and every internal successor of the prover answers both challenges. A
+conjunction at the top is something the chain observer can assemble from two
+runs. Restarting has done the work of rewinding.
+
+The graded statement is the probability that two independent runs share a
+commitment, $\sum_r p_r^2$. It is $1$ for the deterministic prover and $1/2$
+for the two-nonce prover of Example~4, and it is $1/N$ for $N$ equally likely
+nonces. The room in which zero knowledge lives is exactly the room the
+prover's choice makes~\cite[Obs.~9]{wil}.
+
+\section{Example 6: the protocol itself}
+
+The examples so far send a term and check it. Here nothing is sent but
+messages, and the process is in the control flow sublanguage. The arithmetic
+is in a toy additive group, where the public value gives the witness away by
+division, so the example shows the structure of the argument and nothing about
+security.
+
+\verbatiminput{src/protocol.rho}
+
+\noindent
+The verifier's \code{where} clause is an arithmetic guard on one message. For
+any of the three nonces it holds: with $r = 3$, the commitment is $15$, the
+response to challenge $4$ is $8$, and $8 \cdot 5 \equiv 15 + 4 \cdot 12 \equiv
+17 \pmod{23}$. The verifier ends with \code{accept!(true)} and one number.
+
+The difference between the verifier and the extractor is one character. The
+prover's public receive is linear, \code{<-}, and is consumed by the first
+challenge. Its receive on \code{rw} is persistent, \code{<=}, and answers as
+often as it is asked about the \emph{same} commitment. The extractor asks
+twice and subtracts: for every nonce, $(z_1 - z_0) \bmod 23 = 7$, the witness.
+
+Three points of \cite{wil} are visible in the syntax.
+
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+\item \emph{Undo is persistence.} The capability that separates the two
+observers is the difference between a linear and a persistent receive. This is
+the frame carved out of the quantale, and it fits the conjecture of the
+omnibus that the exponential is persistence~\cite{omnibus}.
+\item \emph{The trapdoor is a name.} \code{rw} is unforgeable. Holding it is
+being in the larger observation discipline. Nothing else distinguishes the
+extractor from the verifier.
+\item \emph{The choice is a race.} The prover's nonce is whichever message it
+wins on \code{nonce}. Remove the race and Example~5 applies.
+\end{itemize}
+
+\begin{remark}[Why not ship the continuation]
+An earlier sketch gave the extractor the prover's continuation as a quoted
+process. That gives too much: a quoted process can be pattern matched, so the
+holder reads the witness without running anything. Undo is strictly weaker
+than reflection, and the persistent receive is the form that says so.
+\end{remark}
+
+\section{Example 7: grades}
+
+The view of an honest verifier is modelled in \code{Sigma} by \code{run}: the
+prover commits, the verifier picks a challenge, and the result is a transcript.
+The simulator \code{sim} produces a transcript with no witness anywhere in its
+rules.
+
+\paragraph{Perfect.} \code{run (prover w1)} and \code{sim} are bisimilar, and
+so are \code{run (prover w1)} and \code{run (prover w2)}. No condition of the
+generated logic separates the real view from the simulated one, in any of the
+three collections under the uniform decoration. The simulator is the bluffing
+prover's move put to honest use: it chooses the challenge it will be asked.
+
+\paragraph{Leaking.} Change the decoration to \code{Pick1 = 3}. The prover now
+favours one nonce. The condition
+\begin{verbatim}
+  <; 3/4> <; 1/2> sg:St`acc r1 c0`
+\end{verbatim}
+holds of the real view and fails of the simulated one. The first threshold
+separates them at any value above $1/2$ and up to $3/4$, so the distance
+between the two views is $1/4$ and a bounded observer can see it with a
+formula of depth two. Bias in the prover's choice is a leak, and the
+\code{Dist} collection measures it.
+
+\paragraph{Computational.} The third grade is not shown. It needs the cost of
+a condition to be bounded, and the specification leaves modal checking
+uncharged (decision D-charge). A cost-graded example waits on that decision
+and on Conjecture~15 of~\cite{wil}.
+
+\begin{finding}[Decoration syntax]\label{f:weights}
+The specification requires a weight decoration for \code{Dist} (R-COL-3) and
+gives it no surface. The examples write \code{weights \{ Pick1 = 1; Pick2 = 1;
+\}} inside the \code{Logic} block.
+\end{finding}
+
+\begin{finding}[Templates inside condition holes]\label{f:nest}
+The structural condition of Example~1 nests a backtick template inside a
+condition hole inside a backtick template. The generated parser needs a rule
+for that nesting, or the condition hole needs its own delimiter.
+\end{finding}
+
+\section{What the examples ask of the specification}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lL{4.3cm}Y@{}}
+\toprule
+& \textbf{Finding} & \textbf{What is needed}\\
+\midrule
+\ref{f:patterns} & Patterns pass through the gate & make term patterns in guards
+and binds subject to the observation signature; without this the
+zero-knowledge end cannot be enforced\\
+\ref{f:shared} & Variables shared across the hole & extend the parameter rule
+of R-GEN-2\\
+\ref{f:fragment} & No way to declare a fragment & a \code{connectives} entry in
+the \code{Logic} block, reported with the adequacy claim\\
+\ref{f:tau} & Threshold on the internal step & a spelling\\
+\ref{f:weights} & Decoration syntax & a surface for R-COL-3\\
+\ref{f:nest} & Templates inside condition holes & a nesting rule or a
+delimiter\\
+\bottomrule
+\end{tabularx}
+\caption{Findings, in order of consequence for the first and of appearance for
+the rest.}
+\end{table}
+
+Finding~\ref{f:patterns} is the one that matters. The other five are matters
+of surface. The first decides whether f1r3lang can express the gated end of the
+spectrum as a guarantee or only as a convention.
+
+\section{Status}
+
+\begin{description}[leftmargin=1.4em,itemsep=2pt]
+\item[Checked.] Every verdict in the tables, the four bisimilarity claims, the
+two trace-equivalence claims, the collision probabilities and the arithmetic of
+Example~6, by the reference evaluator in the source bundle.
+\item[Not checked.] That the surface syntax parses. That the checker, once it
+exists, lowers these conditions as the hand evaluation assumes. That the
+process of Example~6 runs as written; in particular the two-argument receives
+and the join in the extractor follow rholang as i know it and have not been
+executed against a node.
+\item[Assumed.] The spellings listed under Conventions and in
+Findings~\ref{f:tau}, \ref{f:weights} and~\ref{f:nest}; the treatment of shared
+variables in Finding~\ref{f:shared}.
+\item[Not attempted.] Parallel composition of two protocol instances and the
+congruence question it raises; the computational grade; binding constructors.
+\end{description}
+
+\paragraph{Acknowledgement.}
+This note was developed in dialogue with Claude (Anthropic), which also drafted
+the text and wrote the reference evaluator.
+
+\begin{thebibliography}{9}\small\raggedright
+\bibitem{wil} L.G.~Meredith. Who is looking? Program extraction, zero
+knowledge, and the observer as a parameter. F1R3FLY.io working note,
+29~November 2026.
+\bibitem{oslf} L.G.~Meredith. Operational semantics in logical form: from a
+graph-structured lambda theory and a collection to an adequate
+spatial--behavioural logic. F1R3FLY.io working note, second draft, December
+2026.
+\bibitem{spec} L.G.~Meredith. The OSLF checker: specification for generating a
+\code{where}-clause checker from a f1r3lang theory and a collection.
+F1R3FLY.io, specification draft 0.1, 1~December 2026.
+\bibitem{omnibus} L.G.~Meredith. Observation disciplines: how logics are
+generated from term structure. F1R3FLY.io working note, 2026.
+\end{thebibliography}
+
+\appendix
+\section{Output of the reference evaluator}
+\verbatiminput{verify-output.txt}
+
+\end{document}

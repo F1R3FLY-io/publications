@@ -1,0 +1,799 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1.1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[htt]{hyphenat}
+\usepackage{upquote}
+\usepackage{amsmath,amssymb}
+\usepackage{stmaryrd}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+\usepackage[expansion=false]{microtype}
+
+% --- typography: the rho calculus is NEVER written with the Greek letter ---
+\newcommand{\rhoc}{\textsf{rho}}
+\newcommand{\Terms}{\mathcal{T}}
+\newcommand{\Ob}{\mathcal{O}}
+\newcommand{\Der}{\mathrm{Der}}
+\newcommand{\tgt}{\mathrm{tgt}}
+\newcommand{\sem}[1]{\llbracket #1 \rrbracket}
+\newcommand{\dia}[1]{\langle #1 \rangle}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\F}{\mathsf{F}}
+\newcommand{\DK}{\mathsf{DK}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% requirements
+\newcommand{\req}[2]{\par\smallskip\noindent\textbf{#1.}\ #2\par}
+\newcommand{\must}{\textsc{must}}
+\newcommand{\mustnot}{\textsc{must not}}
+\newcommand{\should}{\textsc{should}}
+\newcommand{\may}{\textsc{may}}
+
+\title{\bfseries The OSLF Checker\\[.35em]
+\large Specification for generating a \texttt{where}-clause checker\\
+from a f1r3lang theory and a collection}
+\author{L.\ G.\ Meredith\\ \small F1R3FLY.io}
+\date{December 1, 2026 --- specification draft 0.1}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This document specifies an implementation of the construction in \emph{Operational Semantics in
+Logical Form} \cite{OSLF}. The implementation takes a graph-structured lambda theory written as a
+f1r3lang \code{Theory}, an observation signature and a choice of builtin collection, and produces
+a \emph{checker}: a decision procedure for $t \models \varphi$, where $t$ is a term of the theory
+received on a channel and $\varphi$ is a condition of the generated logic written in the
+\code{where} clause of a for-comprehension. The acceptance criterion is the one in the request for
+this specification: in
+\begin{center}
+\code{for( u <- x where c( u ) )P | x!( t )}
+\end{center}
+the continuation \code{P} is triggered exactly when $c(t)$ is satisfied, and the generated checker
+is what decides $c(t)$.
+
+The specification is written against the code as it stands on the f1r3lang branches, which already
+contain a \code{where}-guard substrate, a formula-to-pattern compiler, an installed-language
+service and a speculation engine. It says which existing seams the checker uses, what must be
+added, what the checker must compute, under what limits, and how conformance is tested.
+Requirements are numbered. Decisions that belong to the project owner are collected in
+\S\ref{sec:decisions}.
+\end{abstract}
+
+\tableofcontents
+
+\section{Scope and conventions}
+\label{sec:scope}
+
+\paragraph{In scope.} Generation of the logic image for an installed theory; the surface and
+abstract syntax of conditions; the checking algorithm; its integration with the \code{where}
+clause at the commit point of a COMM; the three builtin collections; limits, determinism and
+diagnostics; conformance tests; and the interface that later admits user-declared monads and
+\code{foreach}.
+
+\paragraph{Out of scope.} Weak bisimilarity; fixed-point operators; structural observation of
+binding constructors; capability-safe observation with instance identifiers; payloads of labels
+compared up to bisimilarity. These are the open problems of \cite{OSLF} and remain open here. The
+checker specified here is the checker for the logic that paper proves adequate, with its
+restrictions.
+
+\paragraph{Normative language.} \must, \mustnot, \should\ and \may\ are used in the usual sense.
+A requirement is identified as \textbf{R-}\emph{area}\textbf{-}\emph{n}. A test is
+\textbf{T-}\emph{n}. A decision for the project owner is \textbf{D-}\emph{n}.
+
+\paragraph{Notation.} $\Terms$ is the set of closed terms of the theory modulo its equations.
+$t \models \varphi$ is satisfaction as defined in \cite[Def.~17]{OSLF}. Section and result numbers
+in \cite{OSLF} refer to its second draft.
+
+\section{Grounding in the existing code}
+\label{sec:grounding}
+
+The specification was written after reading two branches. Every anchor below was read at the
+revision given; nothing in this section is a proposal.
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{0.52\textwidth}L{0.36\textwidth}@{}}
+\toprule
+Repository and branch & Revision \\
+\midrule
+\code{f1r3node-rust}, \path{feature/f1r3lang-mettail-only} & \code{1b55b49}, 2026-10-26 \\
+\code{mettail-rust}, \path{feature/rholang-mettail-modules} & \code{dd3bc6c}, 2026-10-26 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{longtable}{@{}L{0.25\textwidth}L{0.33\textwidth}L{0.34\textwidth}@{}}
+\toprule
+Existing component & Anchor & Role for the checker \\
+\midrule
+\endhead
+Theory declaration & \code{Module M \{ Theory T() \{ Types, Terms, Equations, Rewrites, Options
+\} \}}, parsed structurally by the generated Rholang parser & the input GSLT \\[2pt]
+Installed-language service & \code{RholangLanguageRuntime}; \code{LanguageRight} with
+\code{Match}, \code{Observe}, \code{Reduce}, \code{Check} among its rights & where the logic image
+is installed and authorised \\[2pt]
+Per-theory limits & \code{Options \{ Semantics \{ Limits \{ max\_term\_nodes, max\_proof\_nodes,
+max\_frontier, max\_grade\_bits \} \} \}} & the checker's budget (\S\ref{sec:limits}) \\[2pt]
+Guard site & \code{Receive.condition}; decided in \code{Matcher::check\_commit} by
+\code{rho\_pure\_eval} with an injected \code{SpatialMatcherOracle} & the commit point at which
+the checker runs \\[2pt]
+Undecidable-guard refusal & \code{reject\_undecidable\_guard} in
+\path{rholang/.../interpreter/guard.rs}, at normalise time and at reduce time & refusal of
+conditions outside the generated logic \\[2pt]
+Formula reading & \code{FormulaShape} in \path{languages/src/rholang/formula.rs}; compiled to
+patterns by \path{rholang-runtime/src/rholang_formula.rs} & the propositional and separating
+fragment, already implemented \\[2pt]
+Enabledness extension point & the ``M-2'' seam: one \code{FormulaShape} variant and
+\code{enabledness\_pattern(def, K, fp)} & where $\dia{K}\top$ enters (\S\ref{sec:tiers}) \\[2pt]
+Qualified guest guard & descriptor \code{mettail-qualified-flt-where/1} and \code{prepare(\dots,
+work, remaining\_bytes, limits, cancel)} in \code{guard\_predicate.rs} & the model for a
+descriptor decided at commit under a per-candidate allowance \\[2pt]
+Guard substrate & \code{GuardFormula}, \code{static\_verdict}, \code{ground\_verdict\_with},
+\code{CONSENSUS\_SUBSTRATE\_CONFIG} in \path{prattail/src/guard_formula.rs} & three-valued
+verdicts and the consensus budget rule \\[2pt]
+Behavioural algebra & \code{HostTerm \{ successors, label \}} and the modal evaluator in
+\path{prattail/src/behavioral_algebra.rs} & the successor seam; today no real term type is wired
+to it \\[2pt]
+Speculation & \code{x!(P)[*]}, \code{x!(P)[n]}; the enumerator of enabled steps in
+\path{rholang-runtime/src/speculation.rs} & the engine that enumerates one-step reducts without
+committing them \\
+\bottomrule
+\end{longtable}
+
+Three facts from that reading constrain the design and are restated because the rest of the
+specification depends on them.
+
+\begin{enumerate}[leftmargin=1.6em]
+\item \emph{A guard is decided inside the matcher, once per candidate datum, on play and on
+replay.} It holds no cost-accounting handle. A guard that is false is not an error and leaves the
+datum resting.
+\item \emph{An undecided guard does not pass.} With the budget fixed network-wide, an undecided
+verdict is a deterministic function of the guard and the datum, so every node agrees on whether the
+COMM fired.
+\item \emph{Rewrites in a \code{Theory} need not be headed by a cut.} The shipped regular-expression
+theory has rules whose left-hand side is a single constructor, congruence rules of the form
+\code{if S \textasciitilde> T then (C S) \textasciitilde> (C T)}, and two distinct rules with the
+same source and target. The checker must handle all three.
+\end{enumerate}
+
+\section{What is generated}
+\label{sec:generated}
+
+\subsection{Inputs}
+
+\req{R-IN-1}{The generator \must\ accept an elaborated theory: its sorts, its constructors with
+argument sorts and binding information, its equations, and its rewrite rules including conditional
+(congruence) rules, in the form the installed-language service already holds after installation.
+It \mustnot\ re-parse theory source.}
+
+\req{R-IN-2}{The generator \must\ accept a \emph{logic declaration} for the theory, consisting of a
+collection and an observation signature. The declaration is part of the theory and is covered by
+the theory's commitment digest. The proposed spelling is an \code{Options} sub-block:}
+\begin{verbatim}
+    Options {
+      Logic {
+        collection = Set;                 // Set | Bag | Dist
+        observes   = { PLiteral; PAlt; PConcat; };   // or: all | none
+      }
+    }
+\end{verbatim}
+
+\req{R-IN-3}{If no logic declaration is present the generator \must\ behave as if
+\code{collection = Set; observes = none;} had been written. This default yields the purely
+behavioural logic and opens no term.}
+
+\req{R-IN-4}{The observation signature $\Ob$ \must\ contain only first-order constructors.
+Naming a binding constructor in \code{observes} is an installation error. \code{observes = all}
+means all first-order constructors.}
+
+\req{R-IN-5}{\code{collection = Dist} requires a weight decoration (\S\ref{sec:collections}). If
+none is supplied the uniform decoration \must\ be used.}
+
+\subsection{The logic image}
+
+\req{R-GEN-1}{At installation the generator \must\ produce a \emph{logic image} and install it
+atomically with the theory's parser and semantic artefacts. The image is a pure function of the
+elaborated theory and its logic declaration.}
+
+\req{R-GEN-2}{The image \must\ contain the \emph{label schema table}: for each rewrite rule $\rho$
+with left-hand side $L$ and each subterm occurrence $j$ of $L$ other than $L$ itself, the one-hole
+context $K_{\rho,j}$ with $K_{\rho,j}[t_j] = L$, the sort of its hole, the list of its parameter
+variables (those free in $K_{\rho,j}$ and not in $t_j$) with their sorts, and the pattern $t_j$.
+Occurrences that are variables are included: their pattern matches any term of the sort. Where the
+occurrence is an element of a collection-sorted argument, such as one process in a bag of
+processes, the hole is given the collection sort and $t_j$ is the element pattern together with a
+fresh remainder variable, which is carried into the target. This is the enumeration of
+\cite[\S10, Step~2]{OSLF} and of the Hypercube's redex positions \cite{Hypercube}.}
+
+\req{R-GEN-3}{The table \must\ additionally contain one distinguished schema \code{tau} per sort,
+standing for the identity context. It labels the steps a term takes on its own.}
+
+\req{R-GEN-4}{Congruence rules \mustnot\ contribute schemata. They determine the \emph{reactive
+positions} of each constructor: the argument positions under which a rewrite may fire. The image
+\must\ record them.}
+
+\req{R-GEN-5}{The image \must\ contain the constructor table restricted to $\Ob$, the collection
+identifier, the weight decoration if any, the limits in force, and a digest over all of the above.}
+
+\req{R-GEN-6}{The image \must\ carry a \emph{generation report} stating, for the hypotheses under
+which \cite[Thm.~18]{OSLF} was proved, which were established mechanically, which were assumed and
+which are known to fail. At minimum: whether the theory has a declared cut; whether every equation
+is in a class for which matching is known to be finitary (free, associative--commutative, with or
+without unit); and whether $\Ob$ is first-order. A theory for which a hypothesis is not established
+is still installable; the report is what a caller relies on to know whether adequacy was claimed.}
+
+Requirement R-GEN-6 is what keeps the implementation honest about the distance between a checker and
+a theorem. The checker of \S\ref{sec:semantics} is well defined for any first-order theory. That
+its verdicts characterise bisimilarity is a theorem only under the hypotheses of \cite{OSLF}.
+
+\section{Conditions}
+\label{sec:syntax}
+
+\subsection{Abstract syntax}
+
+\req{R-SYN-1}{The abstract syntax of a condition over a theory with image $I$ is}
+\[
+\varphi \;::=\; \top \;\mid\; \neg\varphi \;\mid\; \varphi\wedge\psi \;\mid\; \varphi\vee\psi
+\;\mid\; \varphi\Rightarrow\psi \;\mid\; C(\varphi_1,\dots,\varphi_n) \;\mid\; \pi
+\;\mid\; \dia{\ell}\varphi \;\mid\; \dia{\ell}_r\,\varphi
+\]
+where $C$ ranges over $\Ob$; $\pi$ is a \emph{term pattern}, an ordinary pattern of the theory
+with captures; $\ell$ is a \emph{label}, either \code{tau} or a schema $K_{\rho,j}$ with a term for
+each of its parameters; and $r$ is a threshold literal of the collection's weight type.
+
+\req{R-SYN-2}{Every condition \must\ be sorted. $C(\vec\varphi\,)$ has the result sort of $C$ and
+requires $\varphi_i$ at the $i$th argument sort. $\dia{\ell}\varphi$ has the sort of the hole of
+$\ell$ and requires $\varphi$ at the sort of the reducts. A condition applied to a variable bound
+on a channel \must\ have the sort that types the channel. A sort error is a lowering error.}
+
+\req{R-SYN-3}{A term pattern $\pi$ is the degenerate structural condition: it is satisfied by the
+terms that match it modulo the equations. It is permitted for every constructor, including those
+outside $\Ob$, because pattern matching on a received datum is already permitted by the bind
+pattern of the receive. $\Ob$ governs only the constructors whose arguments may be described by
+\emph{conditions}.}
+
+The last requirement records a consequence of the existing design that the theory should not
+pretend away: f1r3lang already lets a receiver match the structure of what it receives. The
+observation signature of \cite{OSLF} is therefore, in this implementation, a restriction on the
+logic and not yet a security boundary. Making it one is D-\ref{d:ocaps}.
+
+\subsection{Surface syntax}
+
+The propositional connectives, the separating conjunction and \code{u matches} $\varphi$ exist
+today and are unchanged. Three additions are needed. Their spelling is a proposal (D-\ref{d:syntax}).
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{0.20\textwidth}L{0.40\textwidth}L{0.32\textwidth}@{}}
+\toprule
+Abstract & Proposed surface & Note \\
+\midrule
+$C(\varphi_1,\dots)$, guest theory & a qualified template whose holes carry conditions:
+\code{g:Cat\textasciigrave{}alt(\$\{? phi\},\$\{? psi\})`} & today a hole is a capture \code{\$\{x:Cat\}}; a
+\emph{condition hole} is new \\[2pt]
+$\dia{\ell}\varphi$ & \code{<K> phi}, where \code{K} is a qualified template with exactly one
+hole written \code{\$\{\_\}}; \code{<> phi} for \code{tau} & extends the planned \code{<K> true} \\[2pt]
+$\dia{\ell}_r\,\varphi$ & \code{<K; r> phi} & threshold after a semicolon \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\req{R-SYN-4}{The classification of surface nodes into condition shapes \must\ be added to the
+single shared classifier (\code{FormulaShape}), with one variant per new abstract form, so that the
+lowering and any host-side decider continue to read one classification.}
+
+\req{R-SYN-5}{A context \code{K} written in a modality \must\ be checked at lowering against the
+label schema table: it must be an instance of exactly one schema $K_{\rho,j}$, with its parameters
+either closed terms or variables bound by the receive. A context that is an instance of no schema
+is rejected with a diagnostic naming the nearest schemata. A context that is an instance of several
+schemata denotes the union of their derivations (\S\ref{sec:derivations}).}
+
+\req{R-SYN-6}{A condition that mentions a constructor outside $\Ob$ in structural position, a
+threshold with a collection that has none (\S\ref{sec:collections}), or any node outside the
+grammar of R-SYN-1 \must\ be refused through the existing undecidable-guard path, at lowering and
+again when the reducer reaches the receive.}
+
+\section{Semantics of checking}
+\label{sec:semantics}
+
+\subsection{Derivations}
+\label{sec:derivations}
+
+\req{R-SEM-1}{For a closed term $t$ and a label $\ell = K_{\rho,j}[\vec u\,]$, the set
+$\Der(t,\ell)$ is the set of matches $\sigma$ of $t$ against the schema's pattern $t_j$, modulo the
+equations, that agree with $\vec u$ on the schema's parameters. Each such match $d$ has a target
+$\tgt(d)$: the right-hand side of $\rho$ under $\sigma$ and $\vec u$, with any remainder restored.
+When a written context is an instance of several schemata, $\Der(t,\ell)$ is the disjoint union
+over them.}
+
+\req{R-SEM-2}{For $\ell = \code{tau}$, $\Der(t,\code{tau})$ is the set of matches of any rule
+against a subterm of $t$ at a reactive position (R-GEN-4), with $\tgt(d)$ the term obtained by
+replacing the matched redex.}
+
+\req{R-SEM-3}{A derivation is identified by its rule, its schema or position, and its substitution
+modulo the equations. Two rules with the same source and target contribute distinct derivations.
+Where a pattern selects an element from a bag, each selection counts with the multiplicity of the
+element, so that two equal elements give two derivations with equal targets. This convention fixes
+what \code{Bag} counts and what \code{Dist} normalises over; it is D-\ref{d:count}.}
+
+\req{R-SEM-4}{Derivations \must\ be enumerated in a canonical order that depends only on the
+canonical bytes of $t$, of $\ell$ and of the image. The order does not affect any verdict reached
+within budget. It fixes which verdicts are reached when the budget is exhausted.}
+
+A match of $t$ against $t_j$ is a way for $t$ to fill the hole of the schema, and the instantiated
+context is then a least context enabling the rule for $t$: it contributes the rest of the rule's
+left-hand side and nothing more \cite[Prop.~31]{OSLF}. Two consequences are worth stating. A redex
+lying wholly inside $t$ is not a derivation at any context label; it is a \code{tau} derivation of
+$t$. And computing $\Der(t,\ell)$ for a context label requires no rewriting of $K[t]$ at all: it is
+one pattern match and one substitution, which the installed theory already performs.
+
+\subsection{Weights}
+
+\req{R-SEM-5}{Each derivation has a weight in the collection's weight type $W$
+(\S\ref{sec:collections}). For a set $A \subseteq \Terms$,}
+\[
+\delta(t)(\ell)(A) \;=\; \sum_{d \in \Der(t,\ell),\ \tgt(d) \in A} w(d).
+\]
+
+\subsection{Satisfaction}
+
+\req{R-SEM-6}{Satisfaction \must\ be that of \cite[Def.~17 and Prop.~25]{OSLF}:}
+\begin{align*}
+t \models \pi \quad&\Longleftrightarrow\quad \text{$t$ matches $\pi$ modulo the equations},\\
+t \models C(\vec\varphi\,) \quad&\Longleftrightarrow\quad t =_E C(t_1,\dots,t_n) \text{ with } t_i
+\models \varphi_i \text{ for all } i,\\
+t \models \dia{\ell}\varphi \quad&\Longleftrightarrow\quad \delta(t)(\ell)(\sem{\varphi}) \neq 0,\\
+t \models \dia{\ell}_r\,\varphi \quad&\Longleftrightarrow\quad r \sqsubseteq
+\delta(t)(\ell)(\sem{\varphi}),
+\end{align*}
+with the propositional connectives Boolean.
+
+\req{R-SEM-7}{The implementation \mustnot\ materialise the observer extension of
+\cite[\S4]{OSLF}. By \cite[Prop.~25]{OSLF} the structural clause above is equivalent to the
+definition through probe transitions, and it is decided by matching. The observer extension exists
+in the implementation only as a reference oracle for testing (T-\ref{t:oracle}).}
+
+\subsection{The checking function}
+
+The checker computes a three-valued verdict in $\{\T,\F,\DK\}$ under a work budget.
+
+\req{R-SEM-8}{$\mathit{check}(\varphi,t,b)$ \must\ be the function defined by the following
+clauses, where every recursive call and every enumerated derivation or decomposition consumes
+budget, and exhaustion at any point yields $\DK$ for the innermost enclosing clause:}
+\begin{itemize}[leftmargin=1.6em]
+\item $\top \mapsto \T$; $\pi \mapsto$ the existing matcher's verdict.
+\item $\neg\varphi$, $\wedge$, $\vee$, $\Rightarrow$: strong Kleene, evaluated left to right. A
+conjunction is $\F$ as soon as a conjunct is $\F$, whatever the other is.
+\item $C(\vec\varphi\,)$: enumerate the decompositions $t =_E C(\vec t\,)$ in canonical order. The
+verdict is $\T$ if some decomposition has every $\mathit{check}(\varphi_i,t_i) = \T$; $\F$ if the
+enumeration completed and every decomposition has some component $\F$; otherwise $\DK$.
+\item $\dia{\ell}\varphi$: enumerate $\Der(t,\ell)$. $\T$ if some target checks $\T$; $\F$ if the
+enumeration completed and every target checks $\F$; otherwise $\DK$.
+\item $\dia{\ell}_r\,\varphi$: let $w_\T$ be the sum of the weights of derivations whose target
+checks $\T$, and $w_?$ the sum for those checking $\DK$. If $r \sqsubseteq w_\T$ the verdict is
+$\T$. If the enumeration completed and $r \not\sqsubseteq w_\T + w_?$ it is $\F$. Otherwise $\DK$.
+\end{itemize}
+
+\req{R-SEM-9}{(\emph{Soundness of verdicts}.) $\mathit{check}(\varphi,t,b) = \T$ \must\ imply
+$t \models \varphi$, and $\F$ \must\ imply $t \not\models \varphi$, for every budget $b$.}
+
+\req{R-SEM-10}{(\emph{Completeness within budget}.) If the theory satisfies the finiteness
+hypothesis \cite[Hyp.~10]{OSLF} then for every $\varphi$ and $t$ there \must\ be a budget above
+which the verdict is not $\DK$.}
+
+\req{R-SEM-11}{(\emph{Determinism}.) The verdict \must\ be a function of the image digest, the
+canonical bytes of the compiled condition, the canonical bytes of $t$ and of the captured values,
+and the budget, and of nothing else. In particular it \mustnot\ depend on caches, on iteration
+order of unordered containers, on wall-clock time or on floating-point arithmetic.}
+
+\req{R-SEM-12}{Memoisation of $\mathit{check}$ on a pair of condition identifier and term hash is
+permitted. Budget consumption \must\ be defined on logical visits so that a cache hit and a cache
+miss consume the same budget.}
+
+The thresholded clause uses the one algebraic fact the adequacy proof uses: weights are positive, so
+an undecided target can only add. That is what lets the checker answer $\T$ early and answer $\F$
+when even the most favourable resolution of the undecided targets falls short.
+
+\section{Integration with the \texttt{where} clause}
+\label{sec:integration}
+
+\subsection{The acceptance criterion}
+
+\req{R-INT-1}{For a receive \code{for( u <- x where c(u) )P} in which \code{c} lowers to a
+condition $\varphi$ of the generated logic for the theory typing \code{x}, and a datum $t$ on
+\code{x}: the COMM \must\ commit, binding \code{u} to $t$ and releasing \code{P}, if and only if
+$\mathit{check}(\varphi,t,b_0) = \T$, where $b_0$ is the consensus budget of \S\ref{sec:limits}.}
+
+\req{R-INT-2}{If the verdict is $\F$ or $\DK$ the COMM \mustnot\ commit, nothing is consumed, the
+datum and the continuation rest, and no error is raised. This is the existing behaviour of a false
+guard and is unchanged.}
+
+\req{R-INT-3}{With joins and several groups, each group's condition is decided when that group's
+binds are matched, with the variables bound in that group and in earlier groups available as
+captures, as for \code{where} today.}
+
+\subsection{Tiers}
+\label{sec:tiers}
+
+A condition is lowered by fragment. The tiers are an implementation plan; R-INT-1 is indifferent to
+which tier decided a condition.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lL{0.27\textwidth}L{0.52\textwidth}@{}}
+\toprule
+Tier & Fragment & Lowering \\
+\midrule
+S & $\top,\neg,\wedge,\vee,\Rightarrow$, $\pi$, $C(\vec\varphi\,)$, separation & a pattern, as
+today, with condition holes compiled to the pattern connectives; decided by the existing matcher
+through the existing oracle. No new run-time code for the host theory; guest templates need
+condition holes in the template matcher \\[2pt]
+E & $\dia{K}\top$ & a pattern: $t$ is enabled at $K_{\rho,j}[\vec u\,]$ iff $t$ matches $t_j$ under
+the bindings $\vec u$ induces. This is the planned \code{enabledness\_pattern} \\[2pt]
+M & any other modality & a descriptor (R-INT-4) decided by the checker of
+\S\ref{sec:semantics} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\req{R-INT-4}{A tier-M condition \must\ be carried in \code{Receive.condition} as a versioned
+descriptor \code{mettail-oslf-where/1} holding the language selector, the image digest, the
+compiled condition and the explicit capture map, following the shape of the existing
+\code{mettail-qualified-flt-where/1} descriptor. Captured values are resolved from the receive's
+bindings at decision time and are never traversed as source.}
+
+\req{R-INT-5}{A tier-M descriptor \must\ be decided at the same site and through the same seam at
+which the qualified guest guard is decided today, with a per-candidate allowance and a cancellation
+hook. It \mustnot\ introduce a failure path through \code{consume} or \code{produce}: every
+internal error of the checker is the verdict $\DK$.}
+
+\req{R-INT-6}{Enumeration of derivations \must\ use the installed theory's own matcher and
+substitution for context labels (R-SEM-1), and its own step relation, through the seam the
+behavioural algebra names \code{successors}, for \code{tau} (R-SEM-2). The implementation \mustnot\
+contain a second matcher or a second rewrite engine for guest theories. Wiring a real term type to
+the successor seam is part of this work and is needed only for \code{tau}.}
+
+\req{R-INT-7}{A condition with mixed tiers \must\ be lowered so that its tier-S and tier-E parts
+are decided first and a tier-M descriptor is consulted only if they do not already determine the
+verdict. The result \must\ equal that of deciding the whole condition by
+\S\ref{sec:semantics}.}
+
+\req{R-INT-8}{Deciding a condition requires the installed-language rights of the receiving
+process: \code{Match} for tier S, \code{Reduce} for tiers E and M, and \code{Check} for any use.
+Absence of a right is a refusal at lowering where the handle is static, and the verdict $\DK$ where
+it is resolved at run time.}
+
+\req{R-INT-9}{Compile-time discharge applies only to conditions that mention no variable of the
+receive, under the existing rule and its existing fence. A condition applied to a received
+variable is never discharged.}
+
+\subsection{What checking a modality does not do}
+
+\req{R-INT-10}{Checking \mustnot\ commit any step. The targets of derivations are constructed,
+inspected and discarded. No datum is produced or consumed, no name is allocated in the live space,
+and the state hash is unaffected by a check whatever its verdict.}
+
+This is the property that makes a behavioural condition an observation and not an action: the
+receiver learns that $t$ \emph{could} step to a $\varphi$ in context $K$ without $t$ stepping.
+
+\section{Collections}
+\label{sec:collections}
+
+\subsection{The interface}
+
+\req{R-COL-1}{A collection \must\ supply: a weight type $W$ with a commutative, associative
+addition, a zero and exact equality; the natural preorder $r \sqsubseteq s \iff \exists r'.\ r+r' =
+s$ as a decidable relation; a weight for each derivation; and a syntax for threshold literals. $W$
+\must\ be \emph{positive}: $\sqsubseteq$ is antisymmetric. All arithmetic in $W$ \must\ be exact.}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lL{0.20\textwidth}lL{0.40\textwidth}@{}}
+\toprule
+Collection & $W$ & $w(d)$ & Modalities \\
+\midrule
+\code{Set} & $\{0,1\}$ with $\vee$ & $1$ & $\dia{\ell}\varphi$ only; a threshold is a lowering
+error \\
+\code{Bag} & naturals, arbitrary precision & $1$ & $\dia{\ell}\varphi$ and $\dia{\ell}_n\,\varphi$:
+at least $n$ derivations \\
+\code{Dist} & non-negative rationals, arbitrary precision & decoration & $\dia{\ell}\varphi$ and
+$\dia{\ell}_q\,\varphi$ with $q \in [0,1]$: probability at least $q$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\req{R-COL-2}{For \code{Dist} the weight compared against a threshold \must\ be normalised:
+$\delta(t)(\ell)(\sem{\varphi})$ divided by $\delta(t)(\ell)(\Terms)$, with $\dia{\ell}_q\,\varphi$
+false when the divisor is zero. Normalisation requires the enumeration of $\Der(t,\ell)$ to
+complete; if it does not, the verdict is $\DK$.}
+
+\req{R-COL-3}{A weight decoration assigns each rewrite rule a positive rational, optionally
+depending on the match through an expression in the exact arithmetic fragment. Decorations are part
+of the logic declaration and of the image digest.}
+
+\req{R-COL-4}{\code{Bag} weights are bounded by the theory's \code{max\_grade\_bits}. A sum that
+would exceed the bound yields $\DK$.}
+
+\subsection{Crisp conditions and graded values}
+
+A thresholded modality is two-valued. It is a crisp condition and gates a COMM like any other. The
+weight it compares against is the graded value.
+
+\req{R-COL-5}{The checker \must\ expose, beside $\mathit{check}$, a function
+$\mathit{weigh}(\ell,\varphi,t,b)$ returning the pair $(w_\T,\, w_\T + w_?)$ of R-SEM-8 and whether
+the enumeration completed. $\mathit{weigh}$ is the entry point for simulation engines. It is never
+on the commit path of a COMM.}
+
+\subsection{Declared monads and \texttt{foreach}}
+\label{sec:monads}
+
+The three builtins are instances of one shape: the successors of $t$ at $\ell$ are gathered into an
+element of $M(\Terms)$ for a monad $M$, and a modality folds that element against a predicate. This
+is the shape of \code{foreach}.
+
+\req{R-COL-6}{The collection interface \must\ be factored so that $\mathit{weigh}$ is the
+composite of (i) forming the collection of derivations of $t$ at $\ell$, and (ii) a fold of that
+collection: the sum, in $W$, of the weights of the elements whose targets satisfy $\varphi$.
+Step~(ii) \must\ be expressible as}
+\begin{verbatim}
+    foreach( d <- derivations(l, t) where phi( target(d) ) )
+      yield( w ) weight(d)
+\end{verbatim}
+aggregated \code{by} the collection's additive structure, so that a type declared a monad in the
+data definition sublanguage can stand where a builtin does once \code{foreach} is implemented.
+
+\req{R-COL-7}{A user-declared monad is admissible as a collection only with a declared weight type
+and measure satisfying R-COL-1. Positivity is a proof obligation on the declaration. The generation
+report (R-GEN-6) \must\ record it as assumed unless a proof is supplied. Without positivity the
+checker is still well defined, and \cite[Thm.~18]{OSLF} does not apply.}
+
+Neither branch read for this specification contains \code{foreach}. R-COL-6 fixes the interface now
+so that the builtin collections do not have to be rewritten when it arrives.
+
+\section{Limits and consensus}
+\label{sec:limits}
+
+\req{R-LIM-1}{The budget $b_0$ of R-INT-1 \must\ be derived only from consensus parameters and
+from the installed theory's declared \code{Limits}. It is not tunable per node. Changing it is a
+protocol change, for the reason the existing substrate gives: a condition undecided under one
+budget may be decided under another, and a COMM that did not fire would fire.}
+
+\req{R-LIM-2}{The budget \must\ bound, separately: the number of logical visits of
+$\mathit{check}$ (proposed: \code{max\_proof\_nodes}); the number of derivations or decompositions
+enumerated at one node (proposed: \code{max\_frontier}); and the size of any constructed target
+(proposed: \code{max\_term\_nodes}). Exceeding any of them is $\DK$ at the node where it occurs.}
+
+\req{R-LIM-3}{The modal depth of a condition is known at lowering. A condition whose worst-case
+visits, computed from its shape and the declared limits, exceed the visit budget \should\ be
+reported at lowering as one that can never be decided on a worst-case datum.}
+
+\req{R-LIM-4}{Guard decision is not charged to the deployment, in keeping with the existing rule
+that only COMMs and stored bytes are metered. The limits above are the sole protection against
+unbounded host work, and they \must\ therefore hold for every datum an adversary can place on the
+channel.}
+
+R-LIM-4 states the position the existing code takes, applied to the new tier. It is the place where
+this specification most needs the project owner's confirmation (D-\ref{d:charge}), because a
+modality is the first kind of guard whose evaluation performs rewriting.
+
+\section{Errors and diagnostics}
+
+\req{R-ERR-1}{Lowering \must\ reject, with a located diagnostic: a sort error (R-SYN-2); a
+context that is an instance of no schema (R-SYN-5); a structural connective outside $\Ob$; a
+threshold on \code{Set} or of the wrong type; a condition on a channel whose theory has no logic
+image.}
+
+\req{R-ERR-2}{The run-time checker \mustnot\ raise. Every failure is the verdict $\DK$, and the
+reason \must\ be available to tracing without entering the tuple space or the state hash.}
+
+\req{R-ERR-3}{A standalone evaluation entry point \should\ exist for authors: given a theory, a
+condition and a term, return the verdict, the reason for a $\DK$, and for $\T$ a witness: the
+decomposition or derivation chosen at each existential node. The witness is diagnostic output, not
+consensus data.}
+
+\section{Conformance}
+\label{sec:tests}
+
+Each test names what it establishes. Tests T-1 to T-4 are the acceptance tests for the request this
+specification answers.
+
+\begin{enumerate}[label=\textbf{T-\arabic*.},ref=\arabic*,leftmargin=2.6em]
+\item \emph{The criterion.} For a theory $g$, a channel typed by it, a term $t$ and a condition
+$c$ in each tier: \code{for( u <- x where c(u) )P | x!( t )} releases \code{P} iff the standalone
+checker returns $\T$ on $(c,t)$. Run through the node's public evaluation entry point, not only as
+a library test.
+\item \emph{Resting.} When the verdict is $\F$, the datum and the continuation are both present in
+the final space, the result carries no error, and a later compatible receive without the condition
+consumes the datum.
+\item \emph{No effect.} The state hash after evaluating a program whose only activity is a failing
+tier-M guard equals the hash of the same program with the guard replaced by \code{false}
+(R-INT-10).
+\item \emph{Replay.} A block containing a COMM gated by a tier-M condition replays to the same
+state, and a block in which the guard failed replays with the same COMM absent.
+\item \label{t:oracle}\emph{Structural oracle.} Build the observer extension of
+\cite[\S4]{OSLF} as an ordinary theory, run the tier-M checker on the desugared form
+$\dia{\mathsf{ask}_C}\bigwedge_i\dia{\mathsf{get}_{C,i}}\varphi_i$, and compare with the tier-S
+verdict on $C(\vec\varphi\,)$ over generated terms and conditions. They must agree. This tests
+\cite[Prop.~25]{OSLF} and both implementations at once.
+\item \emph{Invariance.} For pairs of terms known to be bisimilar, namely terms equal modulo the
+equations and pairs produced by a table of bisimulation laws for the theory, every generated
+condition receives the same verdict on both. A discrepancy within budget is a bug in the checker
+or a counterexample to the paper.
+\item \emph{Separation.} For pairs of terms known not to be bisimilar, bounded search finds a
+condition that separates them, and the checker confirms it.
+\item \emph{Counting.} With \code{collection = Bag}: a term with two derivations to the same target
+at a label satisfies $\dia{\ell}_2\top$; with \code{Set} the same source rejects the threshold at
+lowering and $\dia{\ell}\top$ holds. The regular-expression fixture's two rules from
+\code{TwinYes} to the same target are a ready instance.
+\item \emph{Non-confluence.} On the ambient theory's open race, which has two normal forms, a
+condition true of one branch only is satisfied under $\dia{\code{tau}}$ and its negation is not,
+and with \code{Dist} under the uniform decoration it holds at threshold $\tfrac12$ and fails above.
+\item \emph{Label discipline.} A term with an internal redex that also fills the hole of a
+schema: the internal step appears under \code{tau} and not under the context's label, and the
+step with the context appears under the context's label and not under \code{tau}.
+\item \emph{Budget.} A condition and datum that exceed each limit of R-LIM-2 in turn yield no
+commit and no error, identically on two builds with different cache configurations.
+\item \emph{Thresholds under partial knowledge.} A thresholded modality over targets some of which
+are undecidable within budget yields $\T$ when the decided targets suffice, $\F$ when all targets
+together cannot suffice, and no commit otherwise (R-SEM-8).
+\item \emph{Refusal.} Each error of R-ERR-1 is raised at lowering and, for a programmatically
+constructed receive, at reduce.
+\end{enumerate}
+
+\subsection{Proof obligations}
+
+Where the project mechanises, the following are the statements to mechanise, in order of value:
+soundness of verdicts (R-SEM-9); determinism under budget (R-SEM-11 and R-SEM-12); equivalence of
+the tier-S lowering with the structural clause of R-SEM-6; agreement of R-SEM-1 with the minimal-context
+labels of \cite[Prop.~31]{OSLF}, which is only sketched there; and no-effect (R-INT-10). The adequacy
+theorem itself is \cite[Thm.~18]{OSLF}; its proof is elementary and independent of the
+implementation.
+
+\section{Order of work}
+\label{sec:milestones}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lL{0.50\textwidth}L{0.30\textwidth}@{}}
+\toprule
+Step & Content & Exit test \\
+\midrule
+O-1 & Logic declaration, label schema table, reactive positions, generation report, image digest
+& schema table for the shipped theories reviewed by hand \\
+O-2 & Condition holes in guest templates; tier S for guest theories & T-1 (tier S), T-13 \\
+O-3 & $\dia{K}\top$: tier E, on the planned enabledness seam & T-1 (tier E), T-10 \\
+O-4 & Derivation enumeration for context labels; step relation wired to the successor seam for
+\code{tau}; standalone checker for \code{Set} & T-5, T-6, T-7, T-9 \\
+O-5 & Descriptor, commit-site decision, limits & T-1 to T-4, T-11 \\
+O-6 & \code{Bag} and \code{Dist}; $\mathit{weigh}$ & T-8, T-9, T-12 \\
+O-7 & Collection interface over declared monads, once \code{foreach} exists & re-run T-8 with a
+declared bag \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+O-1 to O-3 add no run-time code to the node. O-4 can be built and tested entirely outside the
+commit path. O-5 is the only step that is visible to consensus and needs the coordinated version
+change that the undecidable-guard refusal already required.
+
+\section{Decisions for the project owner}
+\label{sec:decisions}
+
+\begin{enumerate}[label=\textbf{D-\arabic*.},ref=\arabic*,leftmargin=2.6em]
+\item \emph{Target branch.} This specification is grounded in
+\path{feature/f1r3lang-mettail-only}. The node's \path{feature/mettail} branch has later commits
+and was not found to contain the theory frontend. Confirm the branch the work lands on.
+\item \label{d:syntax}\emph{Surface syntax.} The \code{Logic} block, condition holes
+\code{\$\{? phi\}}, the modality \code{<K> phi}, the hole marker \code{\$\{\_\}} and the threshold
+form \code{<K; r> phi} are proposals. The angle brackets must be checked against the generated
+parser for conflicts with comparison operators.
+\item \label{d:charge}\emph{Charging.} R-LIM-4 leaves modal checking uncharged and bounded only by
+limits. The alternative is to charge the steps a check explores, as speculation charges its sandbox
+steps. That would require a cost handle at the guard site, which the existing design deliberately
+does not have, or moving tier M off the commit path, which would break R-INT-2.
+\item \label{d:ocaps}\emph{Observation as a boundary.} R-SYN-3 lets term patterns match any
+constructor, so $\Ob$ restricts the logic and not the receiver. If $\Ob$ is to be a security
+boundary, patterns in guards and binds on that channel must be restricted to $\Ob$ too, and the
+instance-identifier discipline of \cite[Rem.~7]{OSLF} is the eventual mechanism.
+\item \emph{Default observation.} R-IN-3 defaults to \code{observes = none}. The alternative
+default, \code{all}, gives authors the full spatial vocabulary at once and makes the logic adequate
+for equality modulo the equations \cite[Cor.~27]{OSLF}.
+\item \emph{Negation of the undecided.} R-SEM-8 uses strong Kleene connectives, so \code{not} of an
+undecided condition does not pass. This agrees with the existing substrate. It means a guard and
+its negation can both fail on the same datum.
+\item \label{d:count}\emph{Counting convention.} R-SEM-3 identifies derivations by rule, position
+and substitution modulo the equations, with bag multiplicity. Under it a rule that is symmetric in
+two variables matches a commutative pair twice. \cite[Problem~2]{OSLF} leaves the right definition
+open; whatever is chosen there must be adopted here before \code{Bag} and \code{Dist} ship.
+\item \emph{Existing qualified guards.} The shipped fixture guards receives with a qualified term
+of a computation sort, decided by running it under the theory's limits. Its exact semantics was not
+traced for this draft. It appears to be a reachability property, which the finitary logic here does
+not express. Decide whether it remains a separate guard form or is to be subsumed when fixed points
+are added.
+\end{enumerate}
+
+\appendix
+\section{Worked example}
+\label{sec:example}
+
+A theory of a commutative monoid whose associativity and unit laws are rewrites, after the example
+of \cite[\S5.6.1]{Hypercube}, with the proposed logic declaration.
+
+\begin{verbatim}
+  Module Demo {
+    Theory WeakMonoid() {
+      Types { Pr; }
+      Terms {
+        E   . |- "e" : Pr;
+        Mul . p:Pr, q:Pr |- "(" p q ")" : Pr;
+      }
+      Equations { (Mul P Q) == (Mul Q P); }
+      Rewrites {
+        Assoc : (Mul P (Mul Q R)) ~> (Mul (Mul P Q) R);
+        Unit  : (Mul P (E)) ~> P;
+        Ctx   : if P ~> Q then (Mul P R) ~> (Mul Q R);
+      }
+      Options { Logic { collection = Bag; observes = all; } }
+    }
+  }
+\end{verbatim}
+
+\paragraph{Label schema table (R-GEN-2).} \code{Assoc} has four proper subterm occurrences on its
+left, giving the schemata $(\_\,(Q\,R))$ with parameters $Q,R$; $(P\,(\_\,R))$ with $P,R$;
+$(P\,(Q\,\_))$ with $P,Q$; and $(P\,\_)$ with $P$, whose hole must be filled by a product.
+\code{Unit} gives $(\_\,e)$ with no parameters and $(P\,\_)$ with $P$, whose hole must be filled by
+\code{e}. \code{Ctx} gives no schema; it makes the first argument of \code{Mul}, and by
+commutativity the second, reactive (R-GEN-4). There is one \code{tau} schema.
+
+\paragraph{A guarded receive.}
+\begin{verbatim}
+  for( @u <- x
+       where u matches <wm:Pr`(${_} e)`> wm:Pr`(${? true} ${? true})` ) { P }
+  | x!( wm:Pr`((e e) e)` )
+\end{verbatim}
+The condition says: placed to the left of \code{e}, the received term can step to a product. The
+datum is $t = ((e\,e)\,e)$. Up to commutativity the written context $(\_\,e)$ is an instance of
+three schemata, and the label denotes the union of their derivations (R-SYN-5, R-SEM-1).
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{0.30\textwidth}L{0.26\textwidth}L{0.34\textwidth}@{}}
+\toprule
+Schema & Matches of $t$ against $t_j$ & Targets \\
+\midrule
+\code{Unit}, $(\_\,e)$, $t_j = P$ & $P = t$ & $((e\,e)\,e)$ \\[2pt]
+\code{Assoc}, $(P\,\_)$ with $P = e$, $t_j = (Q\,R)$ & $Q = (e\,e), R = e$ and, by commutativity,
+$Q = e, R = (e\,e)$ & $((e\,(e\,e))\,e)$ and $((e\,e)\,(e\,e))$ \\[2pt]
+\code{Unit}, $(P\,\_)$ with $P = e$, $t_j = e$ & none: $t$ is not \code{e} & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+So $\Der(t,\ell)$ has three elements. Each target is a product and satisfies the structural
+condition, the verdict is $\T$, and \code{P} is released with \code{u} bound to $t$. With
+\code{collection = Bag} the threshold form \code{<\dots; 3>} still holds, and \code{<\dots; 4>}
+fails and the datum rests.
+
+The step $t$ takes on its own, $((e\,e)\,e) \to (e\,e)$ by \code{Unit}, is not among these. It
+appears only under \code{<>}.
+
+\begin{thebibliography}{9}
+
+\bibitem{OSLF} L.~G.~Meredith. Operational semantics in logical form: from a graph-structured
+lambda theory and a collection to an adequate spatial--behavioural logic. Working note, second
+draft, F1R3FLY.io, December 2026.
+
+\bibitem{Hypercube} M.~Stay, L.~G.~Meredith and C.~Wells. Generating hypercubes of type systems.
+Draft, F1R3FLY.io publications, \texttt{drafts/Hypercube}, 2026.
+
+\end{thebibliography}
+
+\end{document}

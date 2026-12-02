@@ -1,0 +1,855 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.1in]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=black]{hyperref}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{observation}[proposition]{Observation}
+\newtheorem{principle}[proposition]{Principle}
+\newtheorem{conjecture}[proposition]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[proposition]{Definition}
+\newtheorem{example}[proposition]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[proposition]{Remark}
+
+\newcommand{\rhoc}{rho calculus}
+\newcommand{\D}{\mathcal{D}}
+\newcommand{\Lg}{\mathcal{L}}
+\newcommand{\bis}[1]{\sim_{#1}}
+\newcommand{\dia}[1]{\langle #1\rangle}
+\newcommand{\st}[1]{\textsf{[#1]}}
+\newcommand{\acc}{\mathsf{acc}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{\textbf{Who Is Looking?}\\[4pt]
+\large Program extraction, zero knowledge, and the observer as a parameter\\[2pt]
+\normalsize A research note placing Curry--Howard and zk in one OSLF frame:\\
+allowed observations, their bisimulations, and the logics adequate for them}
+\author{L.G. Meredith\\ F1R3FLY.io}
+\date{29 November 2026}
+
+\renewcommand{\arraystretch}{1.15}
+\begin{document}
+\maketitle
+
+\begin{abstract}\emergencystretch=1.5em
+\noindent
+The propositions-as-types programme aspires to extract programs from proofs.
+Zero-knowledge proof aspires to proofs from which nothing can be extracted. The
+two look opposed. This note argues they are two settings of one dial. A
+zero-knowledge proof of knowledge does not forbid extraction; it \emph{gates}
+it, granting it to one observer (the extractor) and withholding it from another
+(the verifier). Once the observer is made an explicit parameter, the OSLF
+discipline applies: a class of allowed observations determines a bisimulation,
+and the bisimulation determines the logic that is adequate for it. Under that
+discipline the verifier and the extractor differ by a single observational
+capability, the \emph{undo} of Abramsky and Vickers, which is the rewind of the
+cryptographers; by a single connective, conjunction beneath a modality; and by
+the length of the cheapest refutation each can afford. The note collects the
+cast of roles acknowledged by the two fields, locates each in the frame, and
+separates what is established, what is assembled here as a reading, and what is
+conjecture. Nothing new is proved.
+\end{abstract}
+
+\section{The tension, restated}
+
+\subsection{Two aspirations}
+
+Under the Curry--Howard correspondence a proof of a proposition is a program of
+the corresponding type, and a constructive proof of $\exists w.\,R(x,w)$
+contains a $w$. Program extraction is the practice of getting it
+out~\cite{awodeybauer,krivine}. A zero-knowledge proof of the same statement
+convinces a verifier that a $w$ exists, and that the prover has one, while
+conveying nothing that would help the verifier compute it~\cite{gmr}. One
+discipline prizes the computational content of proof. The other prizes its
+absence. They should have something to say to each other.
+
+\subsection{Extraction is gated, not forbidden}
+
+The first thing they say is that the opposition is misdescribed. A
+zero-knowledge \emph{proof of knowledge} for a relation $R$ is defined by two
+machines besides the prover $P$ and verifier $V$~\cite{gmr,bellaregoldreich}.
+
+\begin{description}[leftmargin=1.4em,itemsep=2pt]
+\item[The extractor.] There is an efficient $E$ such that, for any prover $P^*$
+convincing $V$ of $x$ with non-negligible probability, $E$ outputs a $w$ with
+$R(x,w)$ when given \emph{privileged access} to $P^*$: the power to rewind it,
+or a trapdoor in the setup. This is knowledge soundness.
+\item[The simulator.] For every efficient verifier $V^*$ there is an efficient
+$S$ that, given only $x$, produces transcripts that cannot be told apart from
+$V^*$'s view of a real interaction with $P(x,w)$. This is zero knowledge.
+\end{description}
+
+\noindent
+So the proof has computational content, and the definition insists on it. What
+varies is who may reach it.
+
+\begin{principle}[Extraction is relational]\label{pr:relational}
+Whether a program can be extracted from a proof is not a property of the proof.
+It is a property of the pair (proof, observer), and of the observer's powers.
+\end{principle}
+
+Curry--Howard, as usually told, fixes one observer with unlimited access to the
+proof term and so never needs to mention it. Zero knowledge has two observers
+with different access and must mention both. A frame that makes the observer a
+parameter should hold both stories. OSLF is such a frame.
+
+\subsection{What this note is, and its status markers}
+
+This is a summary of an investigation, written to clean up and unify. Claims
+carry a marker: \st{E}~established in the literature; \st{A}~assembled here, a
+reading that is argued and not proved; \st{C}~conjecture; \st{O}~open.
+Section~\ref{sec:status} gathers them, together with the corrections the
+investigation made to its own first formulations.
+
+\section{The cast}\label{sec:cast}
+
+Laid side by side, the two fields acknowledge ten roles. Some are shared under
+different names. Several are acknowledged by one side only.
+Table~\ref{tab:cast} lists them.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L{2.3cm}L{3.3cm}L{3.4cm}Y@{}}
+\toprule
+\textbf{Role} & \textbf{In zk} & \textbf{In Curry--Howard} & \textbf{Remark}\\
+\midrule
+Prover & honest $P$; cheating $P^*$ & proof term; Proponent's strategy &
+C--H has no cheater: a term is well typed or it is not a proof\\
+Verifier & $V$; malicious $V^*$ & type checker, and separately the context or
+Opponent & zk's one agent does two jobs that C--H splits\\
+Extractor & $E$, with rewinding or trapdoor & extraction function;
+realizability interpretation & outside the proof, with special access, on both
+sides\\
+Distinguisher & $D$ & observing context; the pole of classical realizability &
+the judge of equivalence\\
+Trusted base & setup, reference string, trapdoor holder & kernel; signature of
+axioms & what everyone must take on trust\\
+Oracle & random oracle & postulate & may be queried, may not be opened\\
+\midrule
+Simulator & $S$ & \emph{none} & C--H has only the \emph{argument} that erasure
+is safe (parametricity, noninterference~\cite{dcc,pfenning})\\
+Environment & $Z$ of composable security~\cite{canetti} & arbitrary program
+context & schedules everything else\\
+\midrule
+Normaliser & \emph{none} & cut elimination; evaluation & zk has no native cut;
+composition is a known difficulty~\cite{goldreichkrawczyk}\\
+Searcher & \emph{none} & tactics; elaboration & zk hands the prover its
+witness\\
+\bottomrule
+\end{tabularx}
+\caption{The roles acknowledged in the sum of the two disciplines.}
+\label{tab:cast}
+\end{table}
+
+Statement, witness and transcript are left out as objects, not agents, although
+in a reflective setting such as the \rhoc{} that line is negotiable.
+
+The two gaps are the instructive part. Curry--Howard lacks the simulator. Zero
+knowledge lacks the normaliser. Each field is missing the agent the other
+treats as central, and Section~\ref{sec:lessons} returns to both.
+
+\section{The frame}\label{sec:frame}
+
+\subsection{OSLF, briefly}
+
+Operational Semantics in Logical Form takes a rewrite system presented as a
+graph-structured lambda theory (sorts, term constructors, equations, rewrites)
+and generates a logic from it~\cite{staymeredith,nativetypes,zeus}. The
+generated logic has three components: a \emph{collection} component from the
+container structure of the terms, a \emph{structural} component in which each
+term constructor is lifted to a connective, and a \emph{behavioural} component
+of modalities $\dia{K}\varphi$ indexed by the contexts $K$ that enable a
+rewrite. Bisimulation is taken over context-labelled transitions, with labels
+the minimal enabling contexts, and is required to be a
+congruence~\cite{leifermilner,bihol}.
+
+Two points from earlier notes are load-bearing here. First, OSLF is a family of
+algorithms, and adequacy is a property of the \emph{target} logic, not of the
+generator~\cite{omnibus}. Second, the class of contexts allowed to observe is a
+parameter. In the work on relative expressiveness an encoding may be probed
+only by the encodings of source contexts, because arbitrary target contexts see
+strictly more~\cite{probing}. That is already a gated observer.
+
+\subsection{Observation disciplines and the triple}
+
+\begin{definition}[Observation discipline]\label{def:discipline}
+An \emph{observation discipline} $\D$ over a theory $G$ fixes three things:
+\begin{enumerate}[label=(\roman*),itemsep=1pt,topsep=3pt]
+\item which contexts may be used to observe;
+\item which \emph{structural powers} the observer has over its observations:
+whether an observation may be undone and so repeated, and whether the refusal
+of an observation is itself observable;
+\item a \emph{budget}, bounding the cost of an observation.
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[Observation triple]\label{def:triple}
+A discipline $\D$ determines a context-labelled transition system on the terms
+of $G$, the bisimulation $\bis{\D}$ on it, and a logic $\Lg_\D$. The triple
+$(\D,\bis{\D},\Lg_\D)$ is \emph{tight} when $\Lg_\D$ is adequate:
+\[
+p \bis{\D} q \quad\Longleftrightarrow\quad
+\forall \varphi\in\Lg_\D.\;\; p\models\varphi \iff q\models\varphi .
+\]
+\end{definition}
+
+The demand of this note is that every triple under discussion be tight. The
+effect of the demand is that the three components cannot be chosen
+independently. Change the allowed observations and the bisimulation moves, and
+the adequate logic moves with it.
+
+\begin{proposition}[Antitonicity]\label{prop:antitone}\st{E}
+If $\D\subseteq\D'$, in the sense that every $\D$-labelled transition is a
+$\D'$-labelled transition, then ${\bis{\D'}}\subseteq{\bis{\D}}$ and
+$\Lg_\D\subseteq\Lg_{\D'}$ up to equivalence.
+\end{proposition}
+
+\noindent
+A $\D'$-bisimulation is in particular a $\D$-bisimulation. More observers give
+a finer equivalence and a larger logic. For labels that are minimal
+\emph{relative} to the observer class the statement needs the care taken
+in~\cite{bihol}.
+
+\subsection{The roles, located}
+
+With the triple in hand the cast of Table~\ref{tab:cast} has a place to stand.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}Y@{}}
+\toprule
+\textbf{Role} & \textbf{Place in the frame}\\
+\midrule
+Prover & a term $p$ of $G$\\
+Verifier & a context drawn from a discipline $\D_V$: single run, bounded
+budget\\
+Extractor & a context drawn from a discipline $\D_E\supsetneq\D_V$: the same,
+plus undo\\
+Distinguisher & Spoiler in the bisimulation game for $\bis{\D_V}$\\
+Simulator & Duplicator's strategy in that game, required to be an efficient
+machine\\
+Type checker & the satisfaction judgement $p\models\varphi$ for
+$\varphi\in\Lg_\D$\\
+Normaliser & the rewrites of $G$ themselves\\
+Searcher & inhabitant search for a formula of $\Lg_\D$\\
+Environment & the whole of $\D$; quantifying over it is the demand that
+$\bis{\D}$ be a congruence\\
+Trusted base & the presentation $G$; a trapdoor is a capability that enlarges
+$\D$\\
+Oracle & a constructor of $G$ with no destructor available to the observer\\
+\bottomrule
+\end{tabularx}
+\caption{The cast as components of an observation triple. \st{A}}
+\label{tab:located}
+\end{table}
+
+Two entries deserve a sentence. The simulator, missing from Curry--Howard,
+turns out to be present and unreified: it is the witness of an equivalence
+proof. Zero knowledge demands that this witness be a machine and that it be
+cheap. And the trapdoor matches the capability-token refinement of the observer
+extension, in which constructors and destructors take a token so that the
+extension is safe in the object-capability sense~\cite{extension}: holding the
+token is being in the larger discipline.
+
+\section{Two complexities}\label{sec:complexity}
+
+Gating observation has a price, and it is paid in two different currencies that
+must be kept apart.
+
+\begin{itemize}[itemsep=1pt,topsep=3pt]
+\item The \emph{inside} cost: what it costs an observer in $\D$ to tell two
+systems apart.
+\item The \emph{outside} cost: what it costs a judge to decide whether
+$p\bis{\D}q$.
+\end{itemize}
+
+\subsection{Weaker observer, harder judgement}
+
+The standard evidence that weakening the observer makes the judgement harder is
+in Table~\ref{tab:complexity}. It is the same evidence that motivates the
+position, taken in earlier notes, that one wants the witnesses and not the
+extensions they give rise to~\cite{pvsnp}.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L{3.4cm}YY@{}}
+\toprule
+\textbf{Systems} & \textbf{Language equivalence} & \textbf{Bisimilarity}\\
+\midrule
+Finite state (nondeterministic) & PSPACE-complete~\cite{stockmeyermeyer} &
+polynomial~\cite{kanellakissmolka,paigetarjan}\\
+Context-free, normed & undecidable~\cite{barhillel} &
+polynomial~\cite{hjm}\\
+Context-free, unnormed & undecidable & decidable~\cite{chs}; EXPTIME-hard~\cite{kiefer}\\
+Pushdown & undecidable & decidable~\cite{senizergues}; nonelementary~\cite{bgkm}\\
+\bottomrule
+\end{tabularx}
+\caption{The weaker observer has the harder decision problem. \st{E}}
+\label{tab:complexity}
+\end{table}
+
+The context-free row needs the qualification shown: bisimilarity is polynomial
+in the normed case only. The contrast with undecidable language equivalence
+survives in every row.
+
+\subsection{Language equivalence is gated bisimulation}
+
+\begin{proposition}[Folklore]\label{prop:gated}\st{E}
+Language equivalence is a bisimulation problem under a severely restricted
+discipline. Two equivalent formulations:
+\begin{enumerate}[label=(\alph*),itemsep=1pt,topsep=3pt]
+\item \emph{Non-adaptive observer.} The observer commits to a whole word in
+advance, runs once, and sees only acceptance at the end. It cannot react to
+intermediate states and cannot repeat.
+\item \emph{Determinisation.} Two systems are language equivalent exactly when
+their determinisations (states are sets of states) are bisimilar.
+\end{enumerate}
+\end{proposition}
+
+Formulation (b) shows where the observer's lost power goes. It reappears as a
+blow-up in the state space the judge must search: exponential for finite
+systems, unbounded for context-free ones.
+
+\subsection{The link: the cheapest refutation}
+
+What ties the inside cost to the outside cost is the size of the smallest
+experiment that separates two inequivalent systems.
+
+\begin{observation}[Gating lengthens refutations]\label{obs:refutation}\st{A}
+\begin{enumerate}[label=(\roman*),itemsep=1pt,topsep=3pt]
+\item Two non-bisimilar states of a finite system with $n$ states are separated
+by a bisimulation game of at most $n$ rounds, since partition refinement
+stabilises within $n$ steps.
+\item Two inequivalent nondeterministic finite automata may need a separating
+word of exponential length~\cite{ellul}. Were polynomial words always enough,
+inequivalence would lie in NP and PSPACE would collapse to it.
+\item Two inequivalent context-free grammars have no computable bound on the
+length of a separating word. Inequivalence is semi-decidable by enumerating
+words, so a computable bound would decide equivalence.
+\end{enumerate}
+\end{observation}
+
+\begin{principle}\label{pr:gating}
+Restricting what may be observed does not make two systems more alike. It makes
+the weaker observer's cheapest refutation longer. Zero knowledge is the
+arrangement in which the verifier's cheapest refutation has been pushed beyond
+its budget, while an observer with one more power still has a short one.
+\end{principle}
+
+\section{The logic moves with the observer}\label{sec:logic}
+
+\subsection{One characterising logic per discipline}
+
+The linear-time/branching-time spectrum already supplies a tight triple at each
+of its points~\cite{vanglabbeek,hennessymilner,abramskytesting,bim}. The
+connectives line up with the structural powers of
+Definition~\ref{def:discipline}.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L{4.2cm}L{4.6cm}Y@{}}
+\toprule
+\textbf{Observer's powers} & \textbf{Adequate logic} & \textbf{Equivalence}\\
+\midrule
+single run & $\top$, $\dia{a}\varphi$ & trace\\
+single run, sees refusal at the end & the above, with a final refusal test &
+failures\\
+may undo and repeat & $\top$, $\dia{a}\varphi$, $\varphi\wedge\psi$ &
+simulation\\
+may undo; sees refusals & the above, with $\neg\dia{a}\top$ & ready
+simulation\\
+may undo; sees refusal of any test & full Hennessy--Milner logic, with $\neg$ &
+bisimulation\\
+\bottomrule
+\end{tabularx}
+\caption{Powers, connectives, equivalences. \st{E}}
+\label{tab:spectrum}
+\end{table}
+
+Conjunction beneath a modality is the logical form of repetition: to check both
+conjuncts at one state the observer needs that state twice. Negation is the
+power to observe that something cannot happen.
+
+\subsection{The verifier and the extractor differ by a connective}
+
+Take a three-move protocol of the usual shape~\cite{damgard,schnorr}: the
+prover sends a commitment $a$, the verifier a challenge $c$, the prover a
+response $z$, and the verifier accepts when $\acc(a,c,z)$. \emph{Special
+soundness} says that two accepting transcripts $(a,c,z)$ and $(a,c',z')$ with
+the same $a$ and $c\neq c'$ determine a witness.
+
+What a single run can establish is a chain:
+\[
+\varphi_V \;=\; \exists a.\,\dia{a}\,\dia{c}\,\exists z.\,\dia{z}\,\acc(a,c,z).
+\]
+What special soundness consumes is a conjunction under the first modality:
+\[
+\varphi_E \;=\; \exists a.\,\dia{a}\Bigl(\dia{c}\,\exists z.\,\dia{z}\,\acc(a,c,z)
+\;\wedge\; \dia{c'}\,\exists z'.\,\dia{z'}\,\acc(a,c',z')\Bigr),\qquad c\neq c'.
+\]
+The point is the scope of the binder for $a$. A single-run observer can
+establish $\varphi_V$ for $c$ and, on another run, $\varphi_V$ for $c'$, but
+with two different commitments. That is a conjunction at the top, and it is
+useless. Extraction needs the conjunction inside.
+
+\begin{observation}[Knowledge is a formula outside the verifier's logic]
+\label{obs:connective}\st{A}
+$\varphi_E$ belongs to the simulation logic and not to the trace logic. A proof
+of knowledge is the satisfaction of a formula of $\Lg_{\D_E}$ that
+$\Lg_{\D_V}$ cannot express. Zero knowledge is the statement that the real
+prover and the simulator agree on every formula of $\Lg_{\D_V}$, in the graded
+sense of Section~\ref{sec:grades}.
+\end{observation}
+
+Since $\varphi_E$ is positive, no negation is involved. The extractor is an
+observer of simulation strength, not of bisimulation strength.
+
+\subsection{Where the gap comes from: the prover's choice}
+
+For a deterministic system the spectrum collapses: trace equivalence and
+bisimilarity coincide. An observer who may restart a deterministic prover sees
+the same commitment again, so restarting \emph{is} rewinding, and nothing can
+be withheld.
+
+\begin{observation}[No choice, no zero knowledge]\label{obs:choice}\st{A}
+The gap between $\Lg_{\D_V}$ and $\Lg_{\D_E}$, in which zero knowledge lives,
+exists only because the prover's first move is a choice the observer cannot
+reproduce. This agrees with the theorem that zero-knowledge proofs with a
+deterministic prover exist only for languages that are easy
+anyway~\cite{goldreichoren}.
+\end{observation}
+
+This connects to the separation question for proof systems with lambda-term
+witnesses against those with \rhoc{} witnesses~\cite{inhabiting}. A confluent
+witness calculus offers no irreversible choice: whatever one reduction path
+reaches, the others can rejoin. To that extent it has no
+linear-time/branching-time gap of its own. A proof
+system whose witnesses are confluent terms therefore has no native room for
+zero knowledge, and must import the choice from outside as a protocol. A system
+whose witnesses are processes, with a logic adequate for them, has the room
+built in.
+
+\subsection{Succinctness}
+
+Adequacy says that inequivalent systems are separated by some formula.
+Removing conjunction costs succinctness, so the separating formula grows. This
+is Observation~\ref{obs:refutation} read on the logical side: the length of the
+cheapest refutation is the size of the smallest distinguishing formula in the
+fragment the observer is allowed.
+
+\section{Undo is rewind}\label{sec:undo}
+
+\subsection{What Abramsky and Vickers have}
+
+Abramsky and Vickers treat observations that may change the state of the thing
+observed. Such observations form a quantale, whose multiplication is ``do this,
+then that'' and is in general neither commutative nor idempotent; the states
+form a module over it; and the authors relate the resulting logic to a
+geometric form of linear logic~\cite{av}. Within this setting they recover
+several points of the spectrum by varying the generators of the quantale. One
+generator is an \emph{undo}: the process returns to the state it was in before
+the action, an ``oops'' button. \st{E}
+
+\begin{itemize}[itemsep=1pt,topsep=3pt]
+\item Undo is not copying. The module acts on a \emph{stack} of states and undo
+pops it.
+\item Undo is used for exactly two of their semantics, simulation and ready
+simulation. Traces, failures, acceptances and ready traces do without it.
+Bisimulation is set aside.
+\item With undo available, ``act, observe $\varphi$, undo'' is the modality
+$\Diamond\varphi$. The composite leaves the state as it found it.
+\item The quantale carries a grading by a degree that tracks the undos.
+\end{itemize}
+
+\subsection{The identification}
+
+\begin{observation}[Rewinding is the undo observation]\label{obs:undo}\st{A}
+The extractor's rewinding of the prover is the undo generator. The stack of the
+module action is the extractor's saved snapshot of the prover after the
+commitment.
+\end{observation}
+
+Three consequences follow, each a reading and each checkable.
+
+\paragraph{The frame inside the quantale.}
+Without undo, observations consume the state and compose only by the quantale
+multiplication. With undo, an observation can be made state-preserving, and
+state-preserving observations can be repeated and conjoined. So undo carves a
+frame, with its ordinary conjunction, out of the quantale. The verifier lives
+in the quantale. The extractor has the frame. The earlier intuition that zero
+knowledge holds against \emph{linear} use of the prover, and that extraction
+requires contraction, has its proper home here. \st{A}
+
+\paragraph{Simulation strength.}
+That undo yields simulation and ready simulation, and that $\varphi_E$ is a
+positive formula, are the same fact seen from the two sides. \st{A}
+
+\paragraph{A rewinding budget.}
+The undo degree counts rewinds. A protocol whose soundness needs $k$ accepting
+transcripts from one commitment would sit at degree $k-1$. This gives the cost
+grading of Section~\ref{sec:grades} something concrete to count. \st{A}
+
+\subsection{Cautions and loose ends}
+
+\begin{remark}[Randomness]
+The undo of~\cite{av} restores the whole state. In zero knowledge the rewound
+prover keeps its random tape while the challenge is fresh. For the
+identification to be exact the challenge randomness must sit on the observer's
+side of the module action. \st{O}
+\end{remark}
+
+\begin{remark}[Quantum provers]
+Undo is the observation that fails for quantum states, and rewinding is the
+known difficulty for zero knowledge against quantum
+adversaries~\cite{watrous,unruh}. Quantales came out of quantum logic. The
+frame may express that failure natively, as the absence of the undo generator.
+\st{O}
+\end{remark}
+
+\begin{remark}[Reflection is not undo]
+In the \rhoc{} an observer holding the quoted prover $@P$ can run $*x$ as often
+as it likes. That is copying the \emph{code}, and each copy makes its own fresh
+choice, so it does not give $\varphi_E$. Undo is a capability over a
+\emph{running} state. It is a genuine extension of the observer class, as it is
+a separate generator in~\cite{av}. \st{A}
+\end{remark}
+
+\begin{remark}[Extent of the reading]
+The correspondence has been checked against the definition of the undo
+observation in~\cite{av}, its module action and its table of semantics. It has
+not been checked against the later sections of that paper.
+\end{remark}
+
+\section{Grades and cost}\label{sec:grades}
+
+\subsection{Three grades of zero knowledge}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}L{5.2cm}Y@{}}
+\toprule
+\textbf{Grade} & \textbf{Real against simulated} & \textbf{In the frame}\\
+\midrule
+Perfect & identical distributions & $\bis{\D_V}$ with unbounded budget\\
+Statistical & negligible statistical distance & a behavioural metric; small
+distance\\
+Computational & no efficient distinguisher & inequivalent, but every
+distinguishing formula is over budget\\
+\bottomrule
+\end{tabularx}
+\caption{The grades as settings of the budget. \st{A}}
+\label{tab:grades}
+\end{table}
+
+So the line zero knowledge draws in the computational case is between feasible
+and infeasible \emph{inside} cost. It is not, directly, a line between
+decidable and undecidable \emph{outside} cost, although
+Section~\ref{sec:complexity} shows how the two are related.
+
+\subsection{Graded adequacy}
+
+The budget of Definition~\ref{def:discipline} turns the triple quantitative.
+Formulae take values in a quantale of grades, as with the graded
+where-clause~\cite{guards}, and the equivalence becomes a distance.
+
+\begin{conjecture}[Graded adequacy for bounded observers]\label{conj:graded}
+\st{C}
+For a budget $b$ let
+\[
+d_b(p,q)\;=\;\sup\bigl\{\,\bigl|[\![\varphi]\!](p)-[\![\varphi]\!](q)\bigr|
+\;:\;\varphi\in\Lg_{\D_V},\ \mathrm{cost}(\varphi)\le b\,\bigr\}.
+\]
+Then $d_b$ is the behavioural distance of the $b$-bounded graded bisimulation
+game, and computational zero knowledge is the statement that
+$d_b(P,S)$ is negligible for every polynomial $b$.
+\end{conjecture}
+
+Two cautions go with it. At a fixed budget, indistinguishability is not
+transitive, so the adequacy theorem must be asymptotic or metric and cannot be
+a plain equivalence. And with probabilities the connective story shifts:
+probabilistic bisimulation is characterised by a logic with a quantitative
+modality and conjunction and no
+negation~\cite{larsenskou,dep}. Conjunction then carries the whole weight,
+which fits the reading of undo but should be checked against it. In the graded
+setting congruence becomes non-expansiveness, and the observer class becomes
+the set of contexts whose modulus is within budget~\cite{guards}.
+
+\subsection{The bridge that is missing}
+
+Table~\ref{tab:complexity} states worst-case facts about classes of systems.
+Zero knowledge needs hardness for one specific pair, the real prover and the
+simulator, on average and against every bounded observer. Worst-case hardness
+of a decision problem does not deliver that. Cryptography bridges the gap with
+one-way functions. A bisimulation account needs its own version of that bridge.
+\st{O}
+
+One place the undecidability intuition does bite directly is indistinguishability
+obfuscation, which promises only to hide the difference between programs that
+are already equivalent~\cite{barak}. Its content is that program equivalence is
+hard to exploit.
+
+There is a thin prior tradition of treating computational indistinguishability
+as an observational equivalence on processes~\cite{mrst,bmu}, and composable
+security is contextual equivalence in all but name~\cite{canetti}. None of it,
+to my knowledge, uses the testing spectrum to separate verifier from extractor.
+
+\section{What each side learns}\label{sec:lessons}
+
+\subsection{For Curry--Howard}
+
+\paragraph{One logic at two strengths.}
+The standard story has one logic. Here there are two: the logic of the
+statement proved, and the logic of observations on the proof as a process. If
+types are formulae of the adequate logic, as OSLF has it, these can be the same
+logic at two strengths. The witness inhabits a type of $\Lg_{\D_E}$. The
+verifier checks only $\Lg_{\D_V}$. Soundness is a transfer principle from
+satisfaction in the weaker to inhabitation in the stronger. Extraction then
+needs no separate meta-level function. It is a typing judgement in the stronger
+logic. \st{A}
+
+\paragraph{Truncation is the static, perfect case.}
+Propositional truncation, squash types and proof-irrelevant universes say that
+a type is inhabited while its witness may not be used
+computationally~\cite{awodeybauer,pfenning}. The restricted eliminator is a
+restricted observer class. This is zero knowledge with no interaction and no
+budget: the perfect grade, enforced by typing. What zero knowledge adds is that
+the same proof can be opaque to one discipline and transparent to another.
+\st{A}
+
+\paragraph{The simulator, reified.}
+Erasure-safety arguments establish an equivalence and discard its witness. Zero
+knowledge keeps the witness and prices it. A type theory that took the hint
+would make Duplicator's strategy a first-class, cost-accounted term.
+
+\subsection{For zero knowledge}
+
+\paragraph{Composition is congruence.}
+The missing normaliser is the missing cut. Zero knowledge is not preserved
+under parallel composition in general~\cite{goldreichkrawczyk}, and composable
+security repairs this by quantifying over all environments~\cite{canetti}. In
+the frame that is the standing requirement that $\bis{\D}$ be a congruence.
+The requirement the process tradition treats as non-negotiable is the one
+cryptography had to discover. \st{A}
+
+\paragraph{Knowledge assumptions are a missing realizer.}
+The knowledge soundness of succinct non-interactive arguments rests on
+assumptions asserting that an extractor exists without constructing one. That
+is a non-constructive existence claim standing where a realizer should be.
+Curry--Howard has a legitimate complaint. \st{A}
+
+\section{Status}\label{sec:status}
+
+\subsection{Corrections made along the way}
+
+The investigation revised four of its own first formulations, and they are
+recorded so that the revisions are not lost.
+
+\begin{enumerate}[itemsep=1pt,topsep=3pt]
+\item ``zk makes extraction impossible'' became ``zk gates extraction''
+(Principle~\ref{pr:relational}).
+\item ``Gating makes equivalence harder to decide'' was first set aside in
+favour of the inside cost, then reinstated: both costs are real and
+Observation~\ref{obs:refutation} relates them.
+\item ``Context-free bisimilarity is polynomial'' holds in the normed case
+only.
+\item ``The extractor is a bisimulation-strength observer'' became
+``simulation strength'', forced by the positive form of $\varphi_E$ and by the
+semantics for which~\cite{av} use undo.
+\end{enumerate}
+
+\subsection{Established, assembled, conjectured}
+
+\begin{description}[leftmargin=1.4em,itemsep=2pt]
+\item[Established.] The definitions of Section~1; antitonicity
+(Proposition~\ref{prop:antitone}); Tables~\ref{tab:complexity}
+and~\ref{tab:spectrum}; Proposition~\ref{prop:gated}; the content of~\cite{av}
+reported in Section~\ref{sec:undo}.
+\item[Assembled.] The location of the cast (Table~\ref{tab:located});
+Observations~\ref{obs:refutation}, \ref{obs:connective}, \ref{obs:choice}
+and~\ref{obs:undo}; the grades (Table~\ref{tab:grades}); the lessons of
+Section~\ref{sec:lessons}.
+\item[Conjectured.] Graded adequacy for bounded observers
+(Conjecture~\ref{conj:graded}).
+\end{description}
+
+\subsection{Open problems}
+
+\begin{enumerate}[label=O\arabic*.,itemsep=1pt,topsep=3pt]
+\item State a zero-knowledge proof of knowledge as a pair of tight triples over
+one presentation in the \rhoc{}, with the proof of knowledge living in the gap
+between them.
+\item Place $\D_V$ and $\D_E$ exactly in the spectrum once probability and cost
+are added.
+\item Prove or refute Conjecture~\ref{conj:graded}, with the asymptotic form of
+adequacy made precise.
+\item Reconcile the undo of~\cite{av} with the prover's retained random tape.
+\item Express the failure of rewinding for quantum provers as the absence of
+the undo generator.
+\item Find the bisimulation-side analogue of the bridge from worst-case to
+average-case hardness.
+\item Give undo as a capability in the observer extension, so that the trapdoor
+and the rewind are two tokens of one mechanism.
+\item Test Observation~\ref{obs:choice} against the witness-separation
+question: does a logic adequate for \rhoc{} witnesses yield zero knowledge
+without a protocol layered on top?
+\end{enumerate}
+
+\paragraph{Acknowledgement.}
+This note was developed in dialogue with Claude (Anthropic), which also drafted
+the text.
+
+\begin{thebibliography}{99}\small\raggedright
+
+\bibitem{av} S.~Abramsky and S.~Vickers. Quantales, observational logic and
+process semantics. \emph{Mathematical Structures in Computer Science}
+3:161--227, 1993.
+
+\bibitem{abramskytesting} S.~Abramsky. Observation equivalence as a testing
+equivalence. \emph{Theoretical Computer Science} 53:225--241, 1987.
+
+\bibitem{dcc} M.~Abadi, A.~Banerjee, N.~Heintze and J.~Riecke. A core calculus
+of dependency. \emph{POPL}, 1999.
+
+\bibitem{awodeybauer} S.~Awodey and A.~Bauer. Propositions as [types].
+\emph{Journal of Logic and Computation} 14(4), 2004.
+
+\bibitem{bmu} M.~Backes, M.~Maffei and D.~Unruh. Zero-knowledge in the applied
+pi-calculus and automated verification of the direct anonymous attestation
+protocol. \emph{IEEE Symposium on Security and Privacy}, 2008.
+
+\bibitem{barak} B.~Barak, O.~Goldreich, R.~Impagliazzo, S.~Rudich, A.~Sahai,
+S.~Vadhan and K.~Yang. On the (im)possibility of obfuscating programs.
+\emph{CRYPTO}, 2001.
+
+\bibitem{barhillel} Y.~Bar-Hillel, M.~Perles and E.~Shamir. On formal
+properties of simple phrase structure grammars. \emph{Zeitschrift f\"ur
+Phonetik, Sprachwissenschaft und Kommunikationsforschung} 14, 1961.
+
+\bibitem{bellaregoldreich} M.~Bellare and O.~Goldreich. On defining proofs of
+knowledge. \emph{CRYPTO}, 1992.
+
+\bibitem{bgkm} M.~Benedikt, S.~G\"oller, S.~Kiefer and A.~Murawski.
+Bisimilarity of pushdown automata is nonelementary. \emph{LICS}, 2013.
+
+\bibitem{bim} B.~Bloom, S.~Istrail and A.~Meyer. Bisimulation can't be traced.
+\emph{Journal of the ACM} 42(1), 1995.
+
+\bibitem{canetti} R.~Canetti. Universally composable security: a new paradigm
+for cryptographic protocols. \emph{FOCS}, 2001.
+
+\bibitem{chs} S.~Christensen, H.~H\"uttel and C.~Stirling. Bisimulation
+equivalence is decidable for all context-free processes. \emph{Information and
+Computation} 121, 1995.
+
+\bibitem{damgard} I.~Damg{\aa}rd. On $\Sigma$-protocols. Lecture notes, Aarhus
+University.
+
+\bibitem{dep} J.~Desharnais, A.~Edalat and P.~Panangaden. Bisimulation for
+labelled Markov processes. \emph{Information and Computation} 179, 2002.
+
+\bibitem{ellul} K.~Ellul, B.~Krawetz, J.~Shallit and M.-W.~Wang. Regular
+expressions: new results and open problems. \emph{Journal of Automata,
+Languages and Combinatorics} 10, 2005.
+
+\bibitem{vanglabbeek} R.~van Glabbeek. The linear time -- branching time
+spectrum. \emph{CONCUR}, LNCS 458, 1990.
+
+\bibitem{goldreichkrawczyk} O.~Goldreich and H.~Krawczyk. On the composition of
+zero-knowledge proof systems. \emph{SIAM Journal on Computing} 25(1), 1996.
+
+\bibitem{goldreichoren} O.~Goldreich and Y.~Oren. Definitions and properties of
+zero-knowledge proof systems. \emph{Journal of Cryptology} 7(1), 1994.
+
+\bibitem{gmr} S.~Goldwasser, S.~Micali and C.~Rackoff. The knowledge complexity
+of interactive proof systems. \emph{SIAM Journal on Computing} 18(1), 1989.
+
+\bibitem{hennessymilner} M.~Hennessy and R.~Milner. Algebraic laws for
+nondeterminism and concurrency. \emph{Journal of the ACM} 32(1), 1985.
+
+\bibitem{hjm} Y.~Hirshfeld, M.~Jerrum and F.~Moller. A polynomial algorithm for
+deciding bisimilarity of normed context-free processes. \emph{Theoretical
+Computer Science} 158, 1996.
+
+\bibitem{kanellakissmolka} P.~Kanellakis and S.~Smolka. CCS expressions, finite
+state processes, and three problems of equivalence. \emph{Information and
+Computation} 86, 1990.
+
+\bibitem{kiefer} S.~Kiefer. BPA bisimilarity is EXPTIME-hard. \emph{Information
+Processing Letters} 113, 2013.
+
+\bibitem{krivine} J.-L.~Krivine. Realizability in classical logic.
+\emph{Panoramas et synth\`eses} 27, 2009.
+
+\bibitem{larsenskou} K.~Larsen and A.~Skou. Bisimulation through probabilistic
+testing. \emph{Information and Computation} 94, 1991.
+
+\bibitem{leifermilner} J.~Leifer and R.~Milner. Deriving bisimulation
+congruences for reactive systems. \emph{CONCUR}, 2000.
+
+\bibitem{mrst} J.~Mitchell, A.~Ramanathan, A.~Scedrov and V.~Teague. A
+probabilistic polynomial-time process calculus for the analysis of
+cryptographic protocols. \emph{Theoretical Computer Science} 353, 2006.
+
+\bibitem{paigetarjan} R.~Paige and R.~Tarjan. Three partition refinement
+algorithms. \emph{SIAM Journal on Computing} 16(6), 1987.
+
+\bibitem{pfenning} F.~Pfenning. Intensionality, extensionality, and proof
+irrelevance in modal type theory. \emph{LICS}, 2001.
+
+\bibitem{schnorr} C.-P.~Schnorr. Efficient signature generation by smart cards.
+\emph{Journal of Cryptology} 4, 1991.
+
+\bibitem{senizergues} G.~S\'enizergues. Decidability of bisimulation
+equivalence for equational graphs of finite out-degree. \emph{FOCS}, 1998.
+
+\bibitem{staymeredith} M.~Stay and L.G.~Meredith. Representing operational
+semantics with enriched Lawvere theories. arXiv:1704.03080, 2017.
+
+\bibitem{stockmeyermeyer} L.~Stockmeyer and A.~Meyer. Word problems requiring
+exponential time. \emph{STOC}, 1973.
+
+\bibitem{unruh} D.~Unruh. Quantum proofs of knowledge. \emph{EUROCRYPT}, 2012.
+
+\bibitem{watrous} J.~Watrous. Zero-knowledge against quantum attacks.
+\emph{SIAM Journal on Computing} 39(1), 2009.
+
+\bibitem{nativetypes} C.~Williams and M.~Stay. Native type theory.
+\emph{Applied Category Theory 2021}, EPTCS 372, 2022.
+
+\bibitem{bihol} C.B.~Wells and M.~Stay. Behavior in higher-order languages.
+F1R3FLY.io, in preparation.
+
+\bibitem{zeus} L.G.~Meredith. Splitting the mind of Zeus. F1R3FLY.io working
+note.
+
+\bibitem{omnibus} L.G.~Meredith. Observation disciplines: how logics are
+generated from term structure. F1R3FLY.io working note, 2026.
+
+\bibitem{probing} L.G.~Meredith. Probing universality: context-labelled
+bisimulation and a relative refinement of Turing completeness for interactive
+GSLTs. F1R3FLY.io working note, 2026.
+
+\bibitem{extension} L.G.~Meredith. Every constructor an interaction: observer
+extensions and the discriminating power of spatial formulae. F1R3FLY.io working
+note, 2026.
+
+\bibitem{guards} L.G.~Meredith. Guards, grades, and the audit they oblige.
+F1R3FLY.io working note, 2026.
+
+\bibitem{pvsnp} L.G.~Meredith. Research note on P vs NP and experimental
+regimes. F1R3FLY.io working note, 2026.
+
+\bibitem{inhabiting} L.G.~Meredith. Inhabiting choice. F1R3FLY.io working note,
+2026.
+
+\end{thebibliography}
+
+\end{document}

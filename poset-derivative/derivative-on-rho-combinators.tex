@@ -1,0 +1,1092 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1.1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{mathrsfs}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\newtheorem{finding}[theorem]{Finding}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% ---- source calculus, as in draft 3 ----
+\newcommand{\quo}[1]{@#1}
+\newcommand{\drp}[1]{{*}#1}
+\newcommand{\inp}[3]{\mathsf{for}(\,#1 \leftarrow #2\,)#3}
+\newcommand{\out}[2]{#1!(#2)}
+\newcommand{\nil}{\mathbf{0}}
+\newcommand{\enc}[1]{[\![#1]\!]}
+\newcommand{\dec}[1]{\langle\!\langle #1 \rangle\!\rangle}
+\newcommand{\nequiv}{\equiv_{\mathcal{N}}}
+\newcommand{\bisim}{\approx}
+
+% ---- combinators ----
+\newcommand{\mm}{\mathsf{m}}
+\newcommand{\dd}{\mathsf{d}}
+\newcommand{\kk}{\mathsf{k}}
+\newcommand{\fw}{\mathsf{fw}}
+\newcommand{\bl}{\mathsf{b}_{\mathsf{l}}}
+\newcommand{\br}{\mathsf{b}_{\mathsf{r}}}
+\newcommand{\sy}{\mathsf{s}}
+\newcommand{\ev}{\mathsf{e}}
+\newcommand{\qq}{\mathsf{q}}
+\newcommand{\cons}{\mathsf{cons}}
+\newcommand{\red}{\longrightarrow}
+\newcommand{\wred}{\longrightarrow^{*}}
+\newcommand{\scong}{\equiv}
+
+% ---- this note ----
+\newcommand{\zero}{\varnothing}
+\newcommand{\D}{\mathsf{D}}
+\newcommand{\hgt}{\mathrm{ht}}
+\newcommand{\HW}{\mathrm{HW}}
+\newcommand{\xs}{x_{s}}
+\newcommand{\xt}{x_{t}}
+\newcommand{\at}{a_{t}}
+\newcommand{\tok}{\mathit{tok}}
+
+\title{\textbf{A Derivative on the Rho Combinators}\\[4pt]
+\large Summation, single faults, and the high-watermark relay}
+\author{F1R3FLY.io research note}
+\date{December 2026 --- draft 2}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+A parallel composition of rho combinators is a commutative monomial in its
+atoms, so it can be differentiated. This note fixes what that should mean.
+We add a summation to the combinator calculus, order the combinator kinds by
+the expressiveness lattice of draft~3, and define $\D$ as the derivation
+that sends an atom of height $h$ to $h$ parallel copies of the sum of the
+kinds immediately below it, and obeys the Leibniz rule over parallel
+composition. The copies are the multiplier of $x^{i} \mapsto i\,x^{i-1}$.
+$\D p$ is then the sum of the single-point mutants of $p$: one atom demoted
+one step in the lattice and copied, or one fault inside one name. It needs no ordering beyond the lattice, it is
+finite, and it is covariant under permutation of names.
+
+Transported along the translation $\enc{-}$ of the rho calculus into the
+combinators and a decoding $\dec{-}$ back, this gives an operation
+$\D P := \dec{\D\enc{P}}$ on rho processes. At the bottom of the lattice a
+message decays to $\nil$, so $\D$ contains message loss, and with its
+companion operator for duplication it generates the adversary against which
+a high-watermark relay is specified.
+
+We define a bounded relay $\HW(\xs,\xt)$ in the rho calculus, compute
+$\D\,\HW$ in full, and run every summand. Of the 353 summands in our
+representation none violates the relay's safety property, 58 leave the
+system intact, and 295 can or must stall delivery. So $\D\,\HW$ keeps the half of the guarantee that says what
+may be delivered and loses the half that says delivery happens. Safety does
+not survive two faults: we exhibit a summand of $\D^{2}\,\HW$ that delivers
+a value never sent. The last section answers whether the apparatus needs recursively defined names. It
+does not.
+\end{abstract}
+
+\tableofcontents
+
+\section{Introduction}
+
+The starting observation is elementary. A process of the rho combinator
+calculus \cite{draft3} is a finite multiset of atoms. Written
+multiplicatively, with $\mid$ as the product and $\nil$ as $1$, it is a
+commutative monomial, and a monomial can be differentiated.
+
+Several readings of that derivative were tried before the one adopted here.
+They are worth recording, because each failure removed a degree of freedom.
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \emph{Univariate, one variable power per atom.} Choose a total order
+  on the atoms of a term, write the $i$-th atom as $x^{i}$ and a term as
+  $\sum n_{i}x^{i}$, and differentiate. Each population moves one place
+  down the order and is multiplied by its rank. This depends on the order,
+  and the multiplier destroys every multiplicity-one invariant of the term:
+  one-shot inputs become many-shot.
+\item \emph{The same, made to commute with quotation.} For recursive
+  processes the operator must act under quotes. With an order that follows
+  the lattice this has no finite solution: for a message carrying code the
+  defining equation is circular (\S\ref{sec:recnames}).
+\item \emph{One variable per kind.} There are thirteen kinds and so finitely
+  many orders, of which $272{,}160$ are linear extensions of the lattice.
+  None is preferred.
+\item \emph{Sum over the possible shifts.} Send a kind to the sum of the
+  kinds immediately below it. This needs only the covering relation, so the
+  choice of order disappears.
+\end{enumerate}
+The fourth reading leaves one question, which is what the sum means. If it is
+parallel composition, $\D$ is a homomorphism and every atom decays at once.
+If the calculus has a summation of its own and $\D$ obeys the Leibniz rule
+over $\mid$, then $\D p$ is a choice of \emph{one} place at which $p$ is
+damaged. That is the operator of this note.
+
+The multiplier is kept. In $x^{i} \mapsto i\,x^{i-1}$ the factor $i$ is a
+number of copies, and here an atom of height $h$ decays to $h$ parallel
+copies of what lies below it. One of the things the computation of
+\S\ref{sec:dhw} settles is that this multiplier is not what destroyed the
+invariants under reading~1. Copying demoted material is harmless to the
+protocol studied; what did the damage there was copying atoms at full
+strength.
+
+\paragraph{Plan.} \S\ref{sec:sum} adds summation to the combinators and
+reads the lattice as an order on kinds. \S\ref{sec:D} defines $\D$ and
+proves its basic properties. \S\ref{sec:translation} recalls the translation
+and defines $\D$ on rho processes. \S\ref{sec:hw} defines the high-watermark
+relay and \S\ref{sec:dhw} computes $\D\,\HW$. \S\ref{sec:recnames} treats
+recursively defined names.
+
+\paragraph{Status of the claims.} Statements labelled Proposition or Lemma
+are proved here. Statements labelled Finding are the output of an exhaustive
+exploration of a finite reduction graph by the program described in
+Appendix~\ref{app:repro}; they hold for the stated instance and are not
+claimed beyond it.
+
+\section{The rho combinators with summation}
+\label{sec:sum}
+
+\subsection{The combinators recalled}
+
+We use the calculus of draft~3 in its presentation~A. There are two sorts,
+$\mathsf{N}$ for names and $\mathsf{P}$ for processes; $\quo{p}$ is a name
+and $\drp{a}$ a process, with $\quo{\drp{a}} = a$ and $\drp{\quo{p}} = p$.
+The atoms are
+\[
+\begin{array}{llll}
+ \mm(a,b) & \dd(a,b,c) & \kk(a) & \fw(a,b)\\
+ \bl(a,b) & \br(a,b) & \sy(a,b,c) & \ev(a)\\
+ \qq(a,p) & \cons_{\mid}(a,b,c) & \cons_{\mm}(a,b,c) &
+   \cons_{\dd}(a,b,c,f),\ \cons_{\sy}(a,b,c,f)
+\end{array}
+\]
+thirteen kinds in all, and processes are built from them by $\nil$ and
+$\mid$, which form a commutative monoid. The rules used below are
+\[
+\begin{array}{l@{\qquad}l}
+ \dd(a,b,c) \mid \mm(a,v) \red \mm(b,v) \mid \mm(c,v)
+   & \kk(a) \mid \mm(a,v) \red \nil\\
+ \fw(a,b) \mid \mm(a,v) \red \mm(b,v)
+   & \sy(a,b,c) \mid \mm(a,v) \red \fw(b,c)\\
+ \bl(a,b) \mid \mm(a,v) \red \fw(v,b)
+   & \br(a,b) \mid \mm(a,v) \red \fw(b,v)\\
+ \ev(a) \mid \mm(a,v) \red \drp{v}
+   & \fw(a,b) \mid \qq(a,p) \red \mm(b,\quo{p})
+\end{array}
+\]
+closed under $\mid$ and the equations, with subjects matched up to name
+equivalence. The constructor rules are as in draft~3 and are not exercised
+in this note.
+
+\subsection{Summation}
+
+\begin{definition}[$\mathrm{RC}^{+}$]
+\label{def:rcplus}
+Extend the process sort with a binary $p + q$ and a constant $\zero$.
+Add the equations
+\[
+\begin{array}{l@{\qquad}l}
+ p + q = q + p & (p + q) + r = p + (q + r)\\
+ p + \zero = p & p \mid \zero = \zero\\
+ \multicolumn{2}{l}{p \mid (q + r) = (p \mid q) + (p \mid r)}
+\end{array}
+\]
+A process with no occurrence of $+$ or $\zero$ outside a quotation is a
+\emph{monomial}. By the equations every process is a finite sum
+$\sum_{j} n_{j}\,M_{j}$ of monomials with multiplicities $n_{j} \geq 1$;
+$\zero$ is the empty sum. Reduction is that of draft~3 on monomials,
+together with
+\[
+  \mathsf{choose}:\qquad \textstyle\sum_{j} n_{j}\,M_{j} \red M_{i}
+  \qquad\text{when the sum has more than one summand.}
+\]
+\end{definition}
+
+So processes form the commutative polynomial semiring $\mathbb{N}[A]$ over
+the set $A$ of atoms, with $\mid$ as product, $\nil$ as $1$, $+$ as sum and
+$\zero$ as $0$. In the polynomial notation with which this investigation
+began, the process $\nil$ is written $1$; that convention is forced here,
+because $\nil$ is the unit of the product.
+
+\begin{remark}[Which summation this is]
+\label{rem:whichsum}
+The distributive law is an equation of $\mathrm{RC}^{+}$, so a sum is a
+choice made before anything runs: $\sum_{j} M_{j}$ is the process that is
+one of the $M_{j}$, and which one is not determined. This is the linear-time
+reading. It is not the guarded choice of the $\pi$-calculus, for which
+$(A + B) \mid C$ and $(A \mid C) + (B \mid C)$ are not bisimilar. We keep
+the multiplicities $n_{j}$ and do not impose $p + p = p$; they can be read
+as weights (Remark~\ref{rem:rates}).
+
+A guarded sum is available as an alternative: a sum of non-message atoms
+with a common subject, with the rule that a summand reacts as it would alone
+and the others are discarded. Under that reading the only sum the lattice
+produces is $\bl + \br + \sy$ (Definition~\ref{def:Datom}). It is
+input-guarded, and input-guarded choice is encodable in the asynchronous
+$\pi$-calculus without a choice primitive \cite{nestmannpierce}, so it need
+not move the lattice. We do not use the guarded reading below, because under
+the Leibniz rule every sum can be taken at top level.
+\end{remark}
+
+\begin{remark}[Sums and quotation]
+Names quote processes, and $\quo{(p + q)}$ is a name. It is not
+$\quo{p} + \quo{q}$, which is not a term: there is no sum on the name sort.
+The derivative is defined so that it never quotes a sum
+(Definition~\ref{def:D}).
+\end{remark}
+
+\subsection{The lattice as an order on kinds}
+
+Draft~3 \S9 orders \emph{sets} of combinators by expressiveness. It induces
+a partial order on the kinds themselves: $\kappa$ lies below $\lambda$ when
+every set in the lattice that contains $\lambda$ contains $\kappa$.
+
+\begin{definition}[The order on kinds]
+\label{def:order}
+$\preceq$ is the partial order on the thirteen kinds generated by
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item $\mm$ below every other kind: it is the medium;
+\item $\bl$, $\br$, $\sy$ above $\mm$, pairwise incomparable, and below
+  every remaining kind: with $\mm$ they are the base over which the lattice
+  is drawn;
+\item $\dd$, $\ev$, $\kk$, $\qq$ and $\cons_{\mid}$ pairwise incomparable
+  above the base;
+\item $\qq \prec \fw$, since $\fw$ is essential exactly when $\qq$ is
+  present;
+\item $\cons_{\mid} \prec \cons_{\mm},\cons_{\dd},\cons_{\sy}$, the three
+  pairwise incomparable.
+\end{enumerate}
+\end{definition}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=1.0, every node/.style={font=\small, inner sep=2pt}]
+\node (nil) at (0,-1.1) {$\nil$};
+\node (m)  at (0,0) {$\mm$};
+\node (bl) at (-1.6,1.2) {$\bl$};
+\node (br) at (0,1.2) {$\br$};
+\node (s)  at (1.6,1.2) {$\sy$};
+\node (d)  at (-4.0,2.6) {$\dd$};
+\node (e)  at (-2.4,2.6) {$\ev$};
+\node (k)  at (-0.8,2.6) {$\kk$};
+\node (q)  at (0.8,2.6) {$\qq$};
+\node (c)  at (3.2,2.6) {$\cons_{\mid}$};
+\node (fw) at (0.8,3.9) {$\fw$};
+\node (cm) at (2.0,3.9) {$\cons_{\mm}$};
+\node (cd) at (3.2,3.9) {$\cons_{\dd}$};
+\node (cs) at (4.4,3.9) {$\cons_{\sy}$};
+\draw[dashed] (nil) -- (m);
+\draw (m) -- (bl); \draw (m) -- (br); \draw (m) -- (s);
+\foreach \x in {d,e,k,q,c} { \draw (bl) -- (\x); \draw (br) -- (\x); \draw (s) -- (\x); }
+\draw (q) -- (fw); \draw (c) -- (cm); \draw (c) -- (cd); \draw (c) -- (cs);
+\node[font=\scriptsize, anchor=west] at (5.4,0) {height 1};
+\node[font=\scriptsize, anchor=west] at (5.4,1.2) {height 2};
+\node[font=\scriptsize, anchor=west] at (5.4,2.6) {height 3};
+\node[font=\scriptsize, anchor=west] at (5.4,3.9) {height 4};
+\end{tikzpicture}
+\caption{The order $\preceq$ on kinds. Every kind at height 3 covers all
+three base routers. The dashed edge is the convention that a message decays
+to $\nil$.}
+\label{fig:order}
+\end{figure}
+
+The order is graded: every maximal chain from $\mm$ to a kind $\kappa$ has
+the same length, and we write $\hgt(\kappa) \in \{1,2,3,4\}$ for the height
+(Figure~\ref{fig:order}).
+
+\begin{remark}[What is read off and what is assumed]
+\label{rem:orderstatus}
+Item 4 is draft~3's Proposition~9.11, and item 5 its Proposition~9.5 and
+Corollary~9.6. The independence in item 3 is the product structure of its
+summary figure, with Proposition~9.9 for $\ev$. Item 2 takes the three binders
+as incomparable because draft~3 leaves their pairwise edges open; if those
+edges are settled the order changes and so does every sum below. Placing
+the base under the axes is the reading of ``a product of two independent
+axes over the base of $\mm$ and the routers''. The order has width $7$ and
+$272{,}160$ linear extensions.
+\end{remark}
+
+\section{The derivative}
+\label{sec:D}
+
+\subsection{Definition}
+
+\begin{definition}[Demotion of an atom]
+\label{def:Datom}
+Let $\alpha$ be an atom of kind $\kappa$ and height $h = \hgt(\kappa)$. For
+each kind $\lambda$ covered by $\kappa$, the \emph{$\lambda$-product} of
+$\alpha$ is the atom of kind $\lambda$ obtained by \emph{positional
+transfer}: the subject is kept, the remaining arguments are taken in order,
+surplus arguments are dropped, and missing ones are filled with
+$\quo{\nil}$. Then
+\[
+  \delta\alpha \;:=\; \Big(\sum_{\lambda \,\lessdot\, \kappa}
+     \lambda\text{-product of } \alpha\Big)^{h},
+\]
+the $h$-fold parallel power of the sum of the products; for $\kappa = \mm$
+the sum is $\nil$. Explicitly:
+\[
+\begin{array}{r@{\ \ =\ \ }l}
+ \delta\,\mm(a,v) & \nil\\
+ \delta\,\bl(a,b) \ =\ \delta\,\br(a,b) & \mm(a,b)^{2}\\
+ \delta\,\sy(a,b,c) & \mm(a,b)^{2}\\
+ \delta\,\dd(a,b,c) & \big(\bl(a,b) + \br(a,b) + \sy(a,b,c)\big)^{3}\\
+ \delta\,\ev(a) \ =\ \delta\,\kk(a) &
+   \big(\bl(a,\quo{\nil}) + \br(a,\quo{\nil}) + \sy(a,\quo{\nil},\quo{\nil})\big)^{3}\\
+ \delta\,\qq(a,p) &
+   \big(\bl(a,\quo{p}) + \br(a,\quo{p}) + \sy(a,\quo{p},\quo{\nil})\big)^{3}\\
+ \delta\,\cons_{\mid}(a,b,c) & \big(\bl(a,b) + \br(a,b) + \sy(a,b,c)\big)^{3}\\
+ \delta\,\fw(a,b) & \qq(a,\drp{b})^{4}\\
+ \delta\,\cons_{\mm}(a,b,c) & \cons_{\mid}(a,b,c)^{4}\\
+ \delta\,\cons_{\dd}(a,b,c,f) \ =\ \delta\,\cons_{\sy}(a,b,c,f) &
+   \cons_{\mid}(a,b,f)^{4}
+\end{array}
+\]
+\end{definition}
+
+\begin{remark}[The multiplier is a number of copies]
+\label{rem:copies}
+In the univariate picture $x^{i} \mapsto i\,x^{i-1}$, the coefficient $i$
+counts parallel copies, because there the sum of the polynomial is parallel
+composition. In $\mathrm{RC}^{+}$ parallel composition is the product, so
+$i$ copies is an $i$-th power and not a coefficient; a coefficient is a
+weight on a summand. With the order on kinds in place of an order on atoms,
+the power $i$ is the height. By distributivity
+$\big(\bl + \br + \sy\big)^{3}$ expands to ten monomials, the multisets of
+three binders, with multinomial weights $1$, $3$ and $6$: each of the three
+copies chooses its binder independently.
+\end{remark}
+
+\begin{remark}[Positional transfer is a convention]
+\label{rem:transfer}
+The covering relation says which kinds an atom decays to. It does not say
+which names the products receive. Positional transfer is the simplest rule
+that keeps the subject, and keeping the subject is what makes a sum of
+products a choice about a single message. Every Finding in \S\ref{sec:dhw}
+depends on this convention. A principled alternative exists where the lower
+kinds \emph{define} the upper one: draft~3 derives $\fw(a,b)$ as
+$\dd(a,b,c) \mid \kk(c)$, and there the defining equation distributes the
+names. Whether every covering edge has such an equation is open.
+\end{remark}
+
+\begin{definition}[The derivative]
+\label{def:D}
+$\D : \mathrm{RC}^{+} \to \mathrm{RC}^{+}$ is the unique map such that
+\[
+\begin{array}{r@{\ \ =\ \ }l}
+ \D\,\nil & \zero\\
+ \D(p \mid q) & (\D p \mid q) + (p \mid \D q)\\
+ \D(p + q) & \D p + \D q, \qquad \D\,\zero = \zero\\
+ \D\,\alpha & \delta\alpha \ +\ \displaystyle\sum_{i}\ \sum_{j}\ n_{j}\,
+   \alpha[\,i \mapsto M_{j}\,]
+\end{array}
+\]
+where, in the last clause, $i$ ranges over the argument positions of the
+atom $\alpha$; if the $i$-th argument is a name $\quo{r}$ or a stored
+process $r$, then $\D r = \sum_{j} n_{j} M_{j}$ in monomials, and
+$\alpha[i \mapsto M_{j}]$ is $\alpha$ with that argument replaced by
+$\quo{M_{j}}$, respectively $M_{j}$.
+\end{definition}
+
+The last clause is the chain rule. It is how $\D$ commutes with quotation:
+a fault inside a name is a fault of the atom that mentions the name, and the
+sum is taken outside the quote, so no sum is ever quoted. Because
+$\quo{\drp{a}} = a$ and $\drp{\quo{p}} = p$, the drop is not an atom and
+contributes no clause; $\D$ commutes with it.
+
+\subsection{Properties}
+
+A \emph{position} of a monomial $M$ is an occurrence of an atom in $M$, at
+top level, inside a stored process, or inside a name, hereditarily.
+
+\begin{proposition}[Single-point mutants]
+\label{prop:mutants}
+$\D M$ is the sum, over the positions $\pi$ of $M$ and the monomials $N$ of
+$\delta$ of the atom at $\pi$, of $M$ with that atom replaced by $N$, with
+the weight of $N$. In particular $\D M$ is a finite sum of monomials, and
+the definition is by structural recursion on $M$.
+\end{proposition}
+
+\begin{proof}
+Induction on $M$. The Leibniz rule selects one top-level atom; the atom
+clause either demotes it or passes to one of its arguments, where the
+induction hypothesis applies. Each argument is a strictly smaller term.
+\end{proof}
+
+\begin{proposition}[Nilpotency]
+\label{prop:nilpotent}
+For every monomial $M$ there is a $k$ with $\D^{k} M = \zero$. If the names
+of $M$ carry no positions and $M$ has no stored processes, the least such
+$k$ is $1 + \sum_{\alpha} T(\hgt(\alpha))$, the sum over the atoms of $M$,
+where $T(1) = 1$ and $T(h) = 1 + h\,T(h-1)$; so $T = 1, 3, 10, 41$ at
+heights $1$ to $4$.
+\end{proposition}
+
+\begin{proof}
+Order terms by the multiset path ordering whose precedence extends $\prec$
+on kinds and places $\nil$, quotation and drop below $\mm$. A summand of
+$\D M$ replaces one atom $\alpha$ either by a multiset of atoms of strictly
+lower kind, each of whose arguments is an argument of $\alpha$, the quote or
+drop of one, or $\quo{\nil}$; or by $\alpha$ with one argument replaced by a
+smaller term, by induction. Either way the summand is strictly below $M$.
+The ordering is well founded and $\D M$ is a finite sum, so the tree of
+iterated summands is finitely branching with no infinite path, hence
+finite. For the count, an atom of height $h$ is exhausted by one demotion
+and then the exhaustion of its $h$ products.
+\end{proof}
+
+Copying means the total height of a term can rise under $\D$: an atom of
+height $3$ becomes three of height $2$. What falls is the term in the
+multiset ordering.
+
+\begin{proposition}[Covariance]
+\label{prop:covariant}
+Let $\sigma$ be a permutation of names extended homomorphically to terms.
+Then $\D(\sigma M) = \sigma(\D M)$.
+\end{proposition}
+
+\begin{proof}
+No clause of Definitions~\ref{def:Datom} and~\ref{def:D} inspects the
+identity of a name, and kinds are fixed by $\sigma$.
+\end{proof}
+
+Proposition~\ref{prop:covariant} is what the ordered variants lacked. An
+order on atoms cannot be invariant under a permutation that exchanges two
+of them, so no canonical order exists once a term has two atoms differing
+only in private names. $\D$ uses the order on kinds only, and that order is
+invariant.
+
+\begin{proposition}[Faults split channels]
+\label{prop:split}
+A summand of $\D M$ arising from a fault inside a name changes exactly one
+occurrence of that name. The other occurrences are unchanged.
+\end{proposition}
+
+This is the chain rule read at the level of wiring. It is the opposite of
+the homomorphic deep derivative, which rewrites every occurrence of a name
+alike and can therefore merge channels but never split one.
+
+\begin{remark}[Relation to the simultaneous derivative]
+$\D$ is a derivation, so $\exp(t\D)$ is multiplicative: it acts on each atom
+independently. The homomorphic operator in which every atom decays at once
+is, to first order, that flow. The Leibniz $\D$ is its generator.
+\end{remark}
+
+\begin{remark}[Multiplicities as rates]
+\label{rem:rates}
+$\D(\alpha^{n}) = n\,\alpha^{n-1} \mid \D\alpha$: there are $n$ ways to
+choose the copy. Kept as weights, the multiplicities make $\D$ the
+generator of a continuous-time process of faults with mass-action rates,
+and $\exp(t\D)M$ is the distribution of damaged versions of $M$ at time
+$t$. The multinomial weights of Remark~\ref{rem:copies} are rates of the
+same kind. The classification below does not depend on the weights.
+\end{remark}
+
+\subsection{The adversary}
+
+At the bottom of the order $\delta\,\mm(a,v) = \nil$: the fault of a message
+atom is the loss of that message. Duplication is the companion operation.
+
+\begin{definition}[Loss and duplication]
+\label{def:adversary}
+For a message atom $\mu = \mm(a,v)$ let $\partial_{\mu}$ be the partial
+derivative of $\mathbb{N}[A]$ with respect to $\mu$. Put
+\[
+  \mathsf{Loss}_{\mu} := \partial_{\mu},
+  \qquad
+  \mathsf{Dup}_{\mu} := \mu^{2}\,\partial_{\mu}.
+\]
+\end{definition}
+
+On a monomial containing $\mu$ exactly once, $\mathsf{Loss}_{\mu}$ removes
+it and $\mathsf{Dup}_{\mu}$ leaves two copies. $\mathsf{Loss}_{\mu}$ is the
+summand of $\D$ at the position of $\mu$. $\mathsf{Dup}_{\mu}$ is not a
+summand of $\D$. $\D$ makes copies, but only of what it has demoted, and a
+message has nothing below it to copy. A third classical
+fault, reordering, needs no operator, because a multiset of messages has no
+order to disturb; any order a protocol guarantees must be constructed.
+
+\section{The translation and the derivative of a rho process}
+\label{sec:translation}
+
+\subsection{Phase one recalled}
+
+The rho calculus is that of \cite{MeredithRadestock05}: $P ::= \nil \mid
+\inp{y}{x}{P} \mid \out{x}{P} \mid \drp{x} \mid P \mid Q$ and $x ::=
+\quo{P}$. Draft~3 Definition~6.3 translates it into the combinators with a
+binder. With the gate $G(p,S) := (\nu b,c)(\sy(p,b,c) \mid \qq(b,S) \mid
+\ev(c))$ and the distributor $D(x;p_{0},\dots,p_{k})$ a chain of $k$ atoms
+$\dd$:
+\[
+\begin{array}{rcl}
+  \enc{\nil} &=& \nil \qquad\qquad \enc{P \mid Q} \ =\ \enc{P} \mid \enc{Q}\\
+  \enc{\out{x}{P}} &=& \mm(\enc{x}, \quo{\enc{P}})\\
+  \enc{\inp{y}{x}{P}} &=& (\nu\,\vec p,\vec c\,)\,
+    \big(D(\enc{x};\vec p\,) \mid G(p_{0}, B) \mid L_{1} \mid \cdots \mid L_{k}\big)
+\end{array}
+\]
+where the $k$ free occurrences of $y$ in $P$ are served by links $L_{i}$
+according to their kind, and $B$ is $\enc{P}$ with each occurrence replaced
+by its proxy. We need two instances.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item $y$ does not occur in $P$: $k = 0$, $p_{0} = \enc{x}$, and the image
+  is the bare gate $G(\enc{x},\enc{P})$, three atoms.
+\item $y$ occurs once: $k = 1$ and the image is $\dd(\enc{x},p_{0},p_{1})
+  \mid G(p_{0},B) \mid L_{1}$, five atoms. For the drop
+  $\inp{y}{x}{\drp{y}}$ the link is $\fw(p_{1},c_{1})$ and $B = \ev(c_{1})$.
+  For a forwarded name $\inp{y}{x}{(\out{v}{\drp{y}} \mid R)}$ the link is
+  $\fw(p_{1},\enc{v})$ and $B = \enc{R}$.
+\end{itemize}
+Phase two eliminates the binder. We work with the phase-one image and treat
+bound names as constants, which is exact when each binder is instantiated
+once, as it is in \S\ref{sec:hw}.
+
+\subsection{Decoding}
+
+The image of $\enc{-}$ is the submonoid generated by whole bundles: an
+output contributes one $\mm$, and an input contributes its distributor,
+gate and links together. It is not closed under $\D$. The smallest witness
+is $P = \inp{y}{a}{\out{b}{\nil}}$, whose image is $\sy \mid \qq \mid \ev$;
+no summand of $\D\enc{P}$ has all three, and a term with an input always
+has an $\ev$. So $\enc{-}$ has no inverse on the range of $\D\enc{-}$, and
+the return trip must be a map defined on every combinator term.
+
+\begin{definition}[Decoding]
+\label{def:dec}
+$\dec{-}$ is the homomorphism from $\mathrm{RC}^{+}$ monomials to rho
+processes, with $\dec{\quo{p}} := \quo{\dec{p}}$ on names, given on atoms by
+\[
+\begin{array}{r@{\ \ :=\ \ }l@{\qquad}r@{\ \ :=\ \ }l}
+ \dec{\mm(a,\quo{p})} & \out{\dec a}{\dec p}
+   & \dec{\ev(a)} & \inp{y}{\dec a}{\drp{y}}\\
+ \dec{\kk(a)} & \inp{y}{\dec a}{\nil}
+   & \dec{\fw(a,b)} & \inp{y}{\dec a}{\out{\dec b}{\drp{y}}}\\
+ \dec{\dd(a,b,c)} &
+   \multicolumn{3}{l}{\inp{y}{\dec a}{(\out{\dec b}{\drp{y}} \mid \out{\dec c}{\drp{y}})}}\\
+ \dec{\sy(a,b,c)} &
+   \multicolumn{3}{l}{\inp{y}{\dec a}{\inp{z}{\dec b}{\out{\dec c}{\drp{z}}}}}\\
+ \dec{\bl(a,b)} &
+   \multicolumn{3}{l}{\inp{y}{\dec a}{\inp{z}{y}{\out{\dec b}{\drp{z}}}}}\\
+ \dec{\br(a,b)} &
+   \multicolumn{3}{l}{\inp{y}{\dec a}{\inp{z}{\dec b}{\out{y}{\drp{z}}}}}\\
+ \dec{\qq(a,p)} & \multicolumn{3}{l}{\out{\dec a}{\dec p}}
+\end{array}
+\]
+and extended to sums termwise, a sum of rho processes being read as in
+Remark~\ref{rem:whichsum}.
+\end{definition}
+
+Each clause is the rho process with the same rule as the atom. Two points
+are not exact. $\qq(a,p)$ is a message only a forwarder can read, so
+$\out{a}{p}$ is its decoding only against encoded observers (draft~3
+Proposition~9.12). And the names bound in phase one must be given as rho
+names; any names not otherwise in use will do, and \S\ref{sec:recnames}
+returns to this. The requirement on $\dec{-}$ is $\dec{\enc{P}} \bisim P$
+against encoded observers. We use it and do not prove it here; it should be
+stated and proved in draft~3 alongside the translation.
+
+\begin{definition}[The derivative of a rho process]
+\label{def:DP}
+$\D P := \dec{\D\,\enc{P}}$.
+\end{definition}
+
+By Proposition~\ref{prop:mutants}, $\D P$ is a finite sum of rho processes,
+one for each single fault of the image of $P$.
+
+\section{The high-watermark relay}
+\label{sec:hw}
+
+\subsection{Specification}
+
+A high-watermark relay takes a channel and makes it safe. Suppose a sender
+$P(x)$ and a receiver $Q(x)$ communicate over $x$ in an environment that may
+lose, duplicate or reorder messages on $x$. The relay is a process
+$\HW(\xs,\xt)$ such that $P(\xs) \mid \HW(\xs,\xt) \mid Q(\xt)$ does not
+suffer those faults on $\xs$.
+
+Two facts about the asynchronous setting shape any definition. A message on
+a channel is an element of a multiset, so ``order'' exists only if the
+sender numbers its messages and the receiver's side releases them one at a
+time. And no receiver-side process can recover a message that was lost
+before it arrived; what a relay can guarantee under loss is that it never
+delivers past a gap.
+
+\subsection{Definition}
+
+\begin{definition}[Bounded high-watermark relay]
+\label{def:hw}
+Fix $N \geq 1$, a number of sequence numbers, and $K \geq N$, a capacity.
+Fix distinct names $n_{1},\dots,n_{N}$ and $\tok_{1},\dots,\tok_{N+1}$, and
+let $\at := \quo{(\out{\xt}{\nil})}$. Then
+\[
+\begin{array}{rcl}
+ \HW(\xs,\xt) &:=& \displaystyle\prod_{j=1}^{K} U
+   \ \mid\ \prod_{i=1}^{N} S_{i} \ \mid\ \out{\tok_{1}}{\nil}\\[10pt]
+ U &:=& \inp{y}{\xs}{\drp{y}}\\[3pt]
+ S_{i} &:=& \inp{t}{\tok_{i}}{\ \inp{d}{n_{i}}{\big(\,\out{\xt}{\drp{d}}
+   \ \mid\ \inp{a}{\at}{\out{\tok_{i+1}}{\nil}}\,\big)}}
+\end{array}
+\]
+The sender tags message $i$ with its sequence number, and the receiver
+acknowledges each item:
+\[
+ P(\xs) := \prod_{i=1}^{N} \out{\xs}{\,\out{n_{i}}{D_{i}}\,},
+ \qquad
+ Q(\xt) := \prod_{i=1}^{N} \inp{v}{\xt}{\out{\at}{\nil}}.
+\]
+\end{definition}
+
+A packet is a quoted output on its own sequence channel. An unpacker $U$
+runs one packet, which places the datum on $n_{i}$. Stage $S_{i}$ holds the
+watermark: it accepts item $i$ only while it holds token $i$, forwards the
+datum to $\xt$, and passes the token on only when the receiver has
+acknowledged. Each stage accepts once, so a second copy of packet $i$ is
+never consumed. The data $D_{i}$ are arbitrary and pairwise distinct. $Q$
+abstracts a receiver that uses each item and acknowledges it.
+
+\begin{remark}[What is bounded, and what is assumed]
+\label{rem:assumptions}
+The relay handles $N$ messages and unpacks at most $K$ arrivals. An
+unbounded relay replaces the two products by recursion through the
+recursion combinator of draft~3 Example~6.9 and the fixed names $n_{i}$,
+$\tok_{i}$ by numerals; it is not treated here. The sequence names are
+shared by sender and relay. The adversary acts on $\xs$ only and does not
+forge acknowledgements.
+\end{remark}
+
+\subsection{The guarantee}
+
+The observation is the sequence of data emitted on $\xt$, in order of
+emission.
+
+\begin{definition}
+A system is \emph{safe} if, on every run, the sequence emitted on $\xt$ is a
+prefix of $D_{1},\dots,D_{N}$. It is \emph{live} if every maximal run emits
+all of $D_{1},\dots,D_{N}$. It is \emph{intact} if it is safe and live.
+A safe system that is not live \emph{may stall} if some maximal run still
+emits everything, and \emph{always stalls} otherwise.
+\end{definition}
+
+Safety excludes duplication, reordering and delivery past a gap in one
+statement.
+
+\subsection{The image}
+
+By \S\ref{sec:translation}, with all bound names written as constants:
+\[
+\begin{array}{rcl}
+ \enc{U} &=& \dd(\xs,p_{0},p_{1}) \mid \sy(p_{0},b,c) \mid
+   \qq(b,\ev(k)) \mid \ev(c) \mid \fw(p_{1},k)\\[4pt]
+ \enc{S_{i}} &=& \sy(\tok_{i},B,C) \mid \qq(B,\,I_{i}) \mid \ev(C)\\[2pt]
+ I_{i} &=& \dd(n_{i},p_{0},p_{1}) \mid \sy(p_{0},b,c) \mid \qq(b,\,A_{i})
+   \mid \ev(c) \mid \fw(p_{1},\xt)\\[2pt]
+ A_{i} &=& \sy(\at,b',c') \mid \qq(b',\,\mm(\tok_{i+1},\quo{\nil})) \mid \ev(c')
+\end{array}
+\]
+with the private names distinct for each unpacker and each stage. For
+$K = 3$, $N = 2$ the image $\enc{\HW}$ has $22$ atoms at top level and $43$
+positions in process position, as follows.
+\begin{center}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & $\mm$ & $\dd$ & $\sy$ & $\qq$ & $\ev$ & $\fw$ & total\\
+\midrule
+top level & 1 & 3 & 5 & 5 & 5 & 3 & 22\\
+with stored processes & 3 & 5 & 9 & 9 & 12 & 5 & 43\\
+\bottomrule
+\end{tabular}
+\end{center}
+The counts for $\dd$, $\sy$, $\qq$, $\ev$ and $\fw$ agree, at top level and
+hereditarily, with the phase-one report of the \textsf{f1r3comb} compiler on
+the same source. The compiler's $\mm$ count is higher because it also emits
+one address message per release site and counts atoms inside names.
+
+\begin{finding}[The relay is correct for the instance]
+\label{find:intact}
+For $K = 3$, $N = 2$ the system $\enc{P} \mid \enc{\HW} \mid \enc{Q}$ is
+intact. Its reduction graph has $4{,}645$ states, counting the emission
+history as part of the state. The compiled system, run on the
+\textsf{f1r3comb} host machine under eight scheduler seeds and under the
+single-step resolver, reaches quiescence each time with nine atoms left. In
+the final state inspected these are the final token
+$\mm(\tok_{3},\quo{\nil})$, one unused unpacker, and three unused
+addresses.
+\end{finding}
+
+\begin{finding}[The relay against the adversary]
+\label{find:adversary}
+Words in $\mathsf{Loss}$ and $\mathsf{Dup}$ on the packets, applied to the
+same system:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+fault & result & delivered on the worst run\\
+\midrule
+lose packet 1 & safe, always stalls & 0 of 2\\
+lose packet 2 & safe, always stalls & 1 of 2\\
+duplicate packet 1 & intact & 2 of 2\\
+duplicate packet 2 & intact & 2 of 2\\
+duplicate both packets & intact & 2 of 2\\
+duplicate packet 1 twice & safe, may stall & 1 of 2\\
+duplicate packet 2 twice & safe, may stall & 0 of 2\\
+duplicate packet 1, lose packet 2 & safe, always stalls & 1 of 2\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{finding}
+
+Every row is safe. Loss stalls delivery at the gap and nowhere earlier.
+Duplication is absorbed while arrivals stay within the capacity $K$; beyond
+it, copies of one packet can occupy every unpacker and starve the other,
+which is the bound of Remark~\ref{rem:assumptions} showing through. Without
+the relay, with $P(x) = \prod_{i}\out{x}{D_{i}}$, both data are present on
+$x$ at once, so either order is observable, a duplicate is observed as
+such, and a loss is undetectable.
+
+\section{The derivative of the relay}
+\label{sec:dhw}
+
+\subsection{The summands}
+
+$\D\,\enc{\HW}$ has a summand for every position and every covered kind,
+and a family of summands for every name occurrence.
+
+A name occurrence stands for all the positions inside that name. We
+represent the family by one summand, in which the occurrence is replaced by
+a name $\xi$ not otherwise in use. This is exact up to the weight of the
+family provided a fault inside a name yields a name not otherwise in use.
+
+\begin{remark}[The genericity assumption can fail]
+\label{rem:generic}
+If the names in play are adjacent under decay, a fault inside one name can
+produce another. Unary numerals are the obvious case: with
+$n_{k} = \quo{(T \mid \cdots \mid T)}$, $k$ copies of a token $T$, the loss
+of one copy turns $n_{k}$ into $n_{k-1}$, and a name fault becomes a
+cross-wiring between sequence numbers. Whether a naming scheme is generic
+in this sense is a design property of a protocol that $\D$ makes visible.
+\end{remark}
+
+For $K = 3$, $N = 2$ the $43$ positions give $277$ monomials of the first
+sort: one for each $\mm$, $\sy$ and $\fw$, and ten for each $\dd$, $\ev$
+and $\qq$. There are $76$ occurrences of names other than $\quo{\nil}$, so
+$353$ representatives.
+
+\subsection{The result}
+
+\begin{finding}[$\D\,\HW$, summand by summand]
+\label{find:dhw}
+Each of the $353$ summands $\HW'$ was run as $\enc{P} \mid \HW' \mid
+\enc{Q}$ and its whole reduction graph explored.
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & intact & may stall & always stalls & unsafe\\
+\midrule
+atom demoted and copied (277) & 43 & 126 & 108 & 0\\
+name occurrence faulted (76) & 15 & 30 & 31 & 0\\
+\midrule
+all (353) & 58 & 156 & 139 & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{finding}
+
+The classes are explained by where the fault lands. They do not depend on
+which of the ten products a height-3 atom decays to.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \emph{An unpacker} (all $126$ atom summands and $30$ of the name
+  summands in the middle column). A damaged unpacker can still take a
+  packet from $\xs$ and then fail to run it. Since $K = 3$ and there are two
+  packets, some runs never use it. The relay has turned an internal fault
+  into a possible loss on $\xs$, which it handles as it handles any loss.
+\item \emph{The subject of an unpacker} ($3$ intact). Renaming $\xs$ in one
+  $\dd(\xs,\cdot,\cdot)$ disconnects that unpacker before it can take
+  anything. The spare capacity absorbs it.
+\item \emph{A stage before its delivery, or the initial token} (always
+  stalls). The watermark never advances past that stage: nothing is
+  delivered if it is stage~1, and one item if it is stage~2.
+\item \emph{The token-passing half of stage 2} (the remaining $55$
+  intact). The last stage still forwards its datum. Its acknowledgement
+  gate, the gate that releases it, and the token $\tok_{3}$ are never
+  needed, so for $N = 2$ they are dead code.
+\end{itemize}
+
+\begin{remark}[Without the multiplier]
+\label{rem:nocopies}
+If $\delta\alpha$ is taken to be the bare sum of the products, with no
+power, the same computation gives $171$ summands: $30$ intact, $72$ that
+may stall, $69$ that always stall, and none unsafe. The multiplier changes
+the number of summands and none of the classes.
+\end{remark}
+
+\begin{example}[Four summands, decoded]
+Read back by $\dec{-}$:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item $\dd(\xs,p_{0},p_{1}) \mapsto \sy(\xs,p_{0},p_{1})^{3}$ in an
+  unpacker. The head becomes three copies of
+  $\inp{y}{\xs}{\inp{z}{p_{0}}{\out{p_{1}}{\drp{z}}}}$: each can take a
+  packet and then waits on a private channel for a message that never
+  comes. This is a summand in which the relay itself loses packets, up to
+  three of them.
+\item $\mm(\tok_{1},\quo{\nil}) \mapsto \nil$. The relay has no initial
+  token and never starts.
+\item $\sy(\at,b',c') \mapsto \mm(\at,b')^{2}$ in a stage. The stage emits
+  two spurious acknowledgements and can no longer hear a real one. In
+  stage~1 the token is never passed, so no later stage is there to take
+  them; in stage~2 there is no later stage.
+\item $\fw(p_{1},\xt) \mapsto \qq(p_{1},\drp{\xt})^{4}$ in a stage. The
+  datum is held at $p_{1}$ and never forwarded, so it is never
+  acknowledged.
+\end{enumerate}
+\end{example}
+
+\subsection{What the result says}
+
+One might expect $\D\,\HW$ to retain nothing of the relay's meaning, since
+every summand is a damaged relay. The computation says something more
+specific: \emph{every summand is safe, and most are not live.} The
+derivative separates the two halves of the guarantee.
+
+The reason is visible in Definition~\ref{def:Datom} and in the shape of
+$\enc{\HW}$.
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item $\D$ copies only what it has demoted. The relay's safety rests on
+  tokens and one-shot stages, that is, on certain atoms being present
+  exactly once at full strength. A token is a message and decays to $\nil$
+  with nothing to copy. A stage head $\sy$ decays to two messages, not to
+  two stage heads. No summand contains a second token or a second stage.
+\item Demotion moves down the lattice, and the only new messages it can
+  create are $\delta\,\sy(a,b,c) = \mm(a,b)^{2}$, at the subject of the
+  atom that was demoted. In $\enc{\HW}$ the consumer at that subject was
+  the atom itself or sits in a stage that is now never released, so forged
+  tokens and acknowledgements arrive where nothing is left to receive
+  them. Summand~3 above is the instance.
+\item All the relay's guards are positive: a delivery needs a token, a
+  datum and a forwarder to be present. Removing capability can only
+  withhold a delivery.
+\end{enumerate}
+This is in sharp contrast to the univariate derivative over an order on
+atoms, reading~1 of the introduction. There the population of an atom
+lands, multiplied, on the next atom in the order at full strength, so a
+token becomes several tokens and a one-shot stage a many-shot one; in the
+latch protocol on which that operator was first run, one-shot latches
+became four- and five-shot counters. Both operators copy. The difference is
+what they copy.
+
+\begin{finding}[Two faults]
+\label{find:d2}
+$\D^{2}\,\enc{\HW}$ has $124{,}599$ ordered pairs of faults in the
+representation above, the two faulted names being given distinct fresh
+names. In a uniform random sample of $1{,}200$ distinct double faults, $29$
+are intact, $232$ may stall, $939$ always stall, and none is unsafe.
+\end{finding}
+
+The sample misses what a construction finds.
+
+\begin{example}[An unsafe pair]
+\label{ex:unsafe}
+Both faults are demotions inside the stored body $I_{1}$ of stage~1:
+\[
+  \sy(p_{0},b,c) \mapsto \mm(p_{0},b)^{2},
+  \qquad
+  \dd(n_{1},p_{0},p_{1}) \mapsto \sy(n_{1},p_{0},p_{1}) \mid N,
+\]
+where $N$ is any two further products of the distributor. When the stage is
+released and the datum arrives,
+\[
+\begin{array}{r@{\ \red\ }l}
+ \sy(n_{1},p_{0},p_{1}) \mid \mm(n_{1},D_{1}) & \fw(p_{0},p_{1})\\
+ \fw(p_{0},p_{1}) \mid \mm(p_{0},b) & \mm(p_{1},b)\\
+ \fw(p_{1},\xt) \mid \mm(p_{1},b) & \mm(\xt,b)
+\end{array}
+\]
+and the relay emits on $\xt$ the private name $b$ of its own gate. Nothing
+was duplicated or reordered. The relay delivered a value that was never
+sent. Of the ten monomials of $\delta\,\dd(n_{1},p_{0},p_{1})$, the six
+that contain an $\sy$ are unsafe in this pairing and the four that do not
+always stall; all ten were run.
+\end{example}
+
+So the least order at which safety fails is $2$, for this instance. The
+example also shows which of the three reasons above gives way. The first
+fault forges a message at $p_{0}$, and alone it is harmless because its
+only consumer was the atom it replaced. The second fault manufactures a new
+consumer at $p_{0}$, a forwarder, out of the distributor. Reason~2 is a
+statement about single faults.
+
+\begin{remark}[Coincident names]
+If the two faulted names are allowed to become the \emph{same} name, the
+same sample gives $1$ unsafe pair in $1{,}200$; without the multiplier
+(Remark~\ref{rem:nocopies}) it gives $6$. In each, two unrelated channels
+are identified and a stage is released without its token, or a packet
+reaches $\xt$ unopened. This is the failure of genericity of
+Remark~\ref{rem:generic} in its smallest form: one fault inside a name
+splits a channel (Proposition~\ref{prop:split}), and two can join a pair.
+\end{remark}
+
+\subsection{The derivative as the specification's adversary}
+
+Definition~\ref{def:adversary} and Finding~\ref{find:adversary} can be put
+together as a statement about the relay in the vocabulary of $\D$.
+
+Let $F$ be the monoid of operators generated by $\mathsf{Loss}_{\mu}$ and
+$\mathsf{Dup}_{\mu}$ for the packets $\mu$ on $\xs$. Then for the instance:
+every summand of $f(\enc{P} \mid \enc{\HW} \mid \enc{Q})$ is safe for every
+$f \in F$ tried; it is intact when $f$ contains no loss and keeps the
+arrivals within $K$. The relay's specification is invariance of safety
+under $F$. Finding~\ref{find:dhw} adds that safety is also invariant under
+the summands of $\D$ at the positions of the relay itself, which the
+specification did not ask for, and Example~\ref{ex:unsafe} shows that this
+further invariance stops at first order.
+
+\section{Does the apparatus need recursively defined names?}
+\label{sec:recnames}
+
+No. The question arose from an earlier form of the operator, and it is worth
+separating where recursive names were needed from where they were not.
+
+\paragraph{The derivative of this note.} By
+Proposition~\ref{prop:mutants}, $\D$ is defined by structural recursion on
+finite terms and returns a finite sum of finite terms. The chain rule
+passes to an argument of the atom it is applied to, never to another atom.
+No equation is solved, and every term in sight is reachable by the ordinary
+grammar.
+
+\paragraph{The operator that did need them.} Take instead the homomorphic
+deep derivative over a total order on the atoms of a term: the population
+of the $i$-th atom moves to the $(i{-}1)$-st, whose names are themselves
+differentiated. Under an order that follows the lattice, $\mm$ comes first
+and $\ev$ later. For a term with atoms $\alpha_{1} = \mm(a,\quo{\ev(c)})$
+and $\alpha_{2} = \ev(c)$, writing $E$ for the image of $\alpha_{1}$,
+\[
+  E \;=\; \mm\big(a,\ \quo{(E \mid E)}\big),
+\]
+because the payload $\quo{\ev(c)}$ is differentiated to two copies of the
+image of the atom below $\ev(c)$, which is $E$. This has no solution among
+finite terms. It has a unique solution among regular trees, since the
+self-reference is guarded by an output, and that solution is a recursively
+defined name in the sense of the Galois-style construction: adjoin to the
+names a solution $x_{0}$ of a guarded equation such as
+$x_{0} = \quo{(\out{\quo{\nil}}{\drp{x_{0}}})}$, form the enlarged calculus
+$\mathrm{Proc}[x_{0}]$, and iterate. The completion is closed under solving
+guarded systems, so in it that operator is total for every order. Every
+recursive process has this shape, because recursion ships its own code as a
+payload. So the ordered homomorphic derivative needs the completion, and
+the Leibniz derivative does not.
+
+\paragraph{Three places where recursive names remain useful.} None is
+required by \S\S\ref{sec:sum}--\ref{sec:dhw}.
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \emph{The binder.} Phase one uses $(\nu z)$. Reading each $\nu$ as
+  the adjunction of a fresh solution of one fixed guarded equation, with
+  name equality the least congruence, gives names that are distinct from
+  each other, indistinguishable from the base, and permuted by a group
+  whose action is $\alpha$-conversion. Draft~3's rule that apparatus may be
+  permuted and values may not is then invariance under that group, and the
+  address tree of phase two is a choice of labelling for the conjugates.
+\item \emph{The decoding.} $\dec{-}$ must supply rho names for phase-one's
+  bound names (Definition~\ref{def:dec}). Adjoined names are a canonical
+  supply; any names not otherwise in use serve equally.
+\item \emph{Covariance.} Proposition~\ref{prop:covariant} holds for
+  arbitrary permutations of names. With adjoined names it becomes the
+  statement that $\D$ commutes with the Galois action.
+\end{enumerate}
+
+\paragraph{The relay.} $\HW$ as defined is bounded and uses no recursion.
+An unbounded relay recurses by reflection, through the recursion
+combinator, and that is a finite term too. Its derivative is covered by
+Proposition~\ref{prop:mutants} as it stands; in particular a fault may land
+inside the quoted copy of the relay's own code, and then every later
+unfolding inherits it.
+
+\section{Open questions}
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+\item \emph{Argument transfer.} Replace positional transfer
+  (Remark~\ref{rem:transfer}) by defining equations where they exist, and
+  determine which covering edges have one.
+\item \emph{The three binders.} The only non-trivial sum is
+  $\bl + \br + \sy$. It exists because the pairwise edges among the binders
+  are open in draft~3. Settling them changes $\delta$ at height~3.
+\item \emph{The unsafe summands of $\D^{2}$.} Example~\ref{ex:unsafe}
+  is rare enough that a sample of $1{,}200$ missed it. Exhaust the
+  $124{,}599$ pairs, and characterise the unsafe ones: the conjecture is that each pairs a forged message with a
+  manufactured consumer at the same private name.
+\item \emph{A lemma for safety.} The three reasons of \S\ref{sec:dhw}
+  suggest a general statement about single faults: if every guard of $M$ is
+  positive and every guarded subject has a single consumer, every summand
+  of $\D M$ satisfies the safety properties of $M$. State the hypothesis precisely and prove
+  it.
+\item \emph{The unbounded relay.} Define it by reflection, with numerals
+  for sequence numbers chosen to be generic in the sense of
+  Remark~\ref{rem:generic}, and compute its derivative.
+\item \emph{Duplication at full strength.} $\D$ copies demoted products
+  and $\mathsf{Dup}$ copies a message as it is. An up operator, the sum of
+  the kinds immediately above, would pair with $\D$ as in a differential
+  poset; its reading as a fault or as a repair is not worked out.
+\item \emph{Liveness.} Loss stalls the relay. Liveness under loss needs
+  retransmission by the sender, which is outside
+  Definition~\ref{def:hw}.
+\end{enumerate}
+
+\appendix
+
+\section{Reproducing the findings}
+\label{app:repro}
+
+The findings are produced by two programs distributed with this note.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \texttt{dhw.py} builds $\enc{P}$, $\enc{\HW}$ and $\enc{Q}$ as
+  multisets of atoms, generates the summands of $\D$ by
+  Definitions~\ref{def:Datom} and~\ref{def:D}, and explores the reduction
+  graph of each system exhaustively, with the emission history on $\xt$ as
+  part of the state. \texttt{python3 dhw.py 3 2} prints
+  Findings~\ref{find:intact}, \ref{find:adversary} and~\ref{find:dhw} and
+  the list of intact summands; with \texttt{--no-copies} it prints the
+  variant of Remark~\ref{rem:nocopies}.
+\item \texttt{d2hw.py} samples double faults.
+  \texttt{python3 d2hw.py 1200 7 generic} prints Finding~\ref{find:d2}, and
+  with \texttt{coincident} in place of \texttt{generic} the variant in which
+  the two faulted names coincide. \texttt{--no-copies} selects the variant
+  without the multiplier, whose sample of $1{,}200$ from $29{,}070$ pairs
+  contains one unsafe pair, the pair of Example~\ref{ex:unsafe} without its
+  copies.
+\item \texttt{hw\_only.rho} and \texttt{hw\_system.rho} are the relay and
+  the whole system in the source language of \textsf{f1r3comb}, with
+  concrete ground names. \texttt{f1r3comb lattice hw\_only.rho} gives the
+  shape counts compared in \S\ref{sec:hw}, and
+  \texttt{f1r3comb run hw\_system.rho} runs the compiled system.
+\end{itemize}
+The reducer implements the eight rules displayed in \S\ref{sec:sum} and
+the equations $\quo{\drp{a}} = a$, $\drp{\quo{p}} = p$. Bound names are
+constants. The concrete names in the \texttt{.rho} files are unary and so
+are not generic in the sense of Remark~\ref{rem:generic}; the model uses
+abstract names, which are.
+
+\begin{thebibliography}{9}
+\bibitem{draft3}
+F1R3FLY.io.
+\newblock \emph{Name-Free Combinators for the Rho Calculus: a repair, a
+  linear encoding, and the one operation that was missing}.
+\newblock Research note, draft 3, September 2026.
+\bibitem{MeredithRadestock05}
+L.~G. Meredith and M.~Radestock.
+\newblock A reflective higher-order calculus.
+\newblock \emph{Electronic Notes in Theoretical Computer Science} 141(5),
+  2005.
+\bibitem{nestmannpierce}
+U.~Nestmann and B.~C. Pierce.
+\newblock Decoding choice encodings.
+\newblock \emph{Information and Computation} 163(1), 2000.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,1078 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1.1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{stmaryrd}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+\usepackage[expansion=false]{microtype}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+\newtheorem{hypothesis}[theorem]{Hypothesis}
+\newtheorem{problem}{Problem}
+
+% --- typography: the rho calculus is NEVER written with the Greek letter ---
+\newcommand{\rhoc}{\textsf{rho}}
+\newcommand{\Kc}{\mathsf{K}}
+\newcommand{\Gg}{\mathbb{G}}
+\newcommand{\Lo}{\mathcal{L}}
+\newcommand{\Obs}{\mathrm{Obs}}
+\newcommand{\Ask}{\mathsf{Ask}}
+\newcommand{\Get}{\mathsf{Get}}
+\newcommand{\Bld}{\mathsf{Build}}
+\newcommand{\args}{\mathsf{args}}
+\newcommand{\ask}{\mathsf{ask}}
+\newcommand{\get}{\mathsf{get}}
+\newcommand{\Terms}{\mathcal{T}}
+\newcommand{\Ob}{\mathcal{O}}
+\newcommand{\Lab}{\mathsf{Lab}}
+\newcommand{\Der}{\mathrm{Der}}
+\newcommand{\tgt}{\mathrm{tgt}}
+\newcommand{\supp}{\mathrm{supp}}
+\newcommand{\Bool}{\mathbb{B}}
+\newcommand{\Nat}{\mathbb{N}}
+\newcommand{\Rnn}{\mathbb{R}_{\ge 0}}
+\newcommand{\MS}{\mathcal{M}_S}
+\newcommand{\bisS}{\sim_S}
+\newcommand{\sem}[1]{\llbracket #1 \rrbracket}
+\newcommand{\dia}[1]{\langle #1 \rangle}
+\newcommand{\st}[1]{\textsc{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\bfseries Operational Semantics in Logical Form\\[.35em]
+\large From a graph-structured lambda theory and a collection\\
+to an adequate spatial--behavioural logic}
+\author{L.\ G.\ Meredith\\ \small F1R3FLY.io}
+\date{December 1, 2026 --- second draft}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Operational Semantics in Logical Form (OSLF) is the programme of \emph{generating} a logic from the
+operational semantics of a language, so that the logic is a construction on computations and its
+relation to the behavioural equivalence of the language is a theorem and not a hope. This note spells
+out the programme and supplies its central construction.
+
+The most complete existing construction, Native Type Theory, equips a language with a logic of
+structure and behaviour by embedding its theory in a presheaf topos and reading off the internal
+language. The result is expressive and bulky, it fixes the collection of witnesses implicitly, and it
+comes with no theorem tying the logic to the behavioural equivalence of the language. We give a
+smaller construction with the theorem attached. Its input is an interactive graph-structured lambda theory $\Gg$, as written in the data
+definition sublanguage of f1r3lang; an observation signature $\Ob$ saying which constructors an
+observer may take apart; and a collection, taken here to be the finitely supported $S$-valued
+collections for a semiring $S$, which covers sets ($S = \Bool$), multisets ($S = \Nat$) and
+distributions ($S = \Rnn$, normalised). Its output is a spatial--behavioural logic $\Lo_S(\Gg,\Ob)$.
+
+The construction has four steps. The observer extension turns structural questions into interactions.
+The label discipline of Leifer and Milner, in the open form of the companion paper on behaviour in
+higher-order languages, turns the extended theory into a transition system labelled by minimal
+contexts, and counting or weighting its derivations makes that system a coalgebra
+$\Terms \to \MS(\Terms)^{\Lab}$. The logic is propositional logic with one family of threshold
+modalities per label. The spatial connectives are then definable, and are introduced as abbreviations.
+
+The theorem is that two terms satisfy the same formulae exactly when they are $S$-bisimilar, where
+$S$-bisimilarity is ordinary context-labelled bisimilarity for sets, counting bisimilarity for
+multisets and Larsen--Skou probabilistic bisimilarity for distributions. It is proved once, uniformly
+in $S$, under two hypotheses: each term has finitely many derivations per label, and the natural
+preorder of $S$ is antisymmetric. We say plainly which parts are proved here, which are inherited from
+companion notes, and which remain open.
+\end{abstract}
+
+\tableofcontents
+
+\section{The programme}
+\label{sec:programme}
+
+The name is a deliberate echo of Abramsky's \emph{Domain Theory in Logical Form} \cite{Abramsky91},
+which showed that a denotational semantics, given as a domain equation, determines a program logic,
+and that the two are related by a duality. Operational Semantics in Logical Form asks for the same
+thing one level down, where most languages are actually defined: start from a grammar, a set of
+structural equations and a set of rewrite rules, and \emph{derive} the logic. The programme has been
+pursued in stages since the namespace logic of the \rhoc\ calculus \cite{MR05b}, through the
+distributive-law and enriched-theory formulations \cite{LADL,StayMeredith17}, to Native Type Theory
+\cite{NT} and the Hypercube \cite{Hypercube}. We set it out here as six commitments, each with the
+place where it is discharged.
+
+\begin{enumerate}
+\item \textbf{Logic is built, not postulated.} We do not begin with a vocabulary of connectives and an
+algebra of truth values. We begin with computations, ask which computations \emph{witness} a formula,
+and let the formula denote the collection of its witnesses. This is the realizability stance, and its
+consequence is that every connective is an operation on computations and the whole logic can be run,
+inspected and audited \cite{Zeus}.
+
+\item \textbf{A logic has three components, and only three.} Under that stance every connective is of
+one of three kinds: a \emph{collection} connective, inherited from the way witnesses are aggregated; a
+\emph{structural} connective, one per term constructor; or a \emph{behavioural} connective, one per
+context in which a rewrite can fire. The second and third are determined by the language. The first is
+a choice, and it is a dial: sets give the Boolean connectives, other collections give others
+\cite{Zeus}.
+
+\item \textbf{Computation is presented as a graph-structured lambda theory.} A language is a triple of
+constructors, equations and rewrites. Its behavioural equivalence is bisimilarity of the transition
+system whose labels are the minimal contexts enabling a rewrite, which is \emph{derived} from the
+rewrites and is a congruence. Translations between languages are maps that carry contexts as well as
+terms and preserve that equivalence \cite{Omnibus,BIHOL}.
+
+\item \textbf{The logic is generated by an algorithm, and the algorithm is a family.} A member of the
+family takes a theory and a specification of what is wanted from the logic. Three specifications
+matter in practice: \emph{adequacy}, where logical equivalence must be the behavioural equivalence;
+\emph{checkability}, where the user restricts the theory, the connectives or both until
+model-checking is feasible; and \emph{typing}, where the output is a type system that classifies
+programs without characterising them. The Hypercube is the member for typing \cite{Hypercube}. The
+construction in this note is the member for adequacy.
+
+\item \textbf{What an observer may do is a parameter.} Which contexts an observer can offer, and
+which constructors it may take apart, are inputs. Changing them changes the equivalence, and the
+adequate logic changes with it. Spatial connectives are the behavioural connectives of an observer
+permitted to open terms \cite{Ext}; secrecy is an observer forbidden to.
+
+\item \textbf{The construction is realised in a language.} In f1r3lang a language definition is a
+value: it types a channel, and the logic generated from it is the condition language of the
+\texttt{where} clause guarding receipt on that channel. A crisp condition gates a transaction; a
+graded one weights it, and the same program then drives a simulation \cite{Dev}. The same generated
+formulae serve as types for search, so that programs can be found by what they do.
+\end{enumerate}
+
+The payoff the programme aims at is \emph{effective procedures}: to obtain a logic for a new language
+by turning the dials, and to transport an algorithm defined over one generated logic to another by
+re-instantiating the same three components. A reasoner whose hypothesis language is generated this
+way has hypotheses that are adequate to the systems it experiments on by construction.
+
+\paragraph{Where this note sits.} Commitments 1 and 2 are argued in \cite{Zeus}; 3 is developed in
+\cite{Omnibus} and \cite{BIHOL}; 5 in \cite{Ext}; 6 in \cite{Dev}. What has been missing is the
+construction that commitment 4 promises for adequacy: one that takes the theory and the collection as
+inputs, delivers the three components, and proves the theorem. That is the content of
+\S\S\ref{sec:inputs}--\ref{sec:sugar}.
+
+\section{This note: aim, result, and what is not claimed}
+\label{sec:aim}
+
+\subsection{The aim}
+
+The family of commitment 4 has two members that are written down in detail.
+\emph{Native Type Theory} \cite{NT} embeds the theory in its topos of presheaves and takes the whole
+internal language: a higher-order dependent type theory in which structure and behaviour can both be
+stated. The \emph{Hypercube} construction \cite{Hypercube} stays inside finite limits and generates a
+family of type systems, with one modality per rewrite and redex position. Neither comes with an
+adequacy theorem. Native Type Theory defines bisimulation as a type inside the internal language and
+stops there; the Hypercube generates type systems, and type systems are not expected to be adequate
+\cite[\S8]{Omnibus}.
+
+The member of the family we want is the one whose specification \emph{is} adequacy:
+\begin{quote}
+\emph{Given a GSLT and a collection, produce a spatial--behavioural logic whose logical equivalence is
+the context-labelled bisimilarity derived from that GSLT.}
+\end{quote}
+The shape of such a logic is fixed in advance by the realizability analysis of \cite{Zeus}: a
+collection component, a structural component generated by the constructors, and a behavioural
+component generated by the context-labelled transitions. What is needed is a construction that
+delivers the three components with as little machinery as the theorem requires.
+
+\subsection{The result}
+
+The construction is the composite
+\[
+(\Gg,\ \Ob,\ S,\ w)
+\;\xmapsto{\ \text{\S\ref{sec:companion}}\ }\;
+\Obs(\Gg,\Ob)
+\;\xmapsto{\ \text{\S\ref{sec:lts}}\ }\;
+\bigl(\delta : \Terms \to \MS(\Terms)^{\Lab}\bigr)
+\;\xmapsto{\ \text{\S\ref{sec:logic}}\ }\;
+\Lo_S(\Gg,\Ob)
+\]
+followed by the definition of the spatial connectives as abbreviations (\S\ref{sec:sugar}). The
+theorem (Theorem~\ref{thm:adequacy}) is
+\[
+t \bisS t' \quad\Longleftrightarrow\quad \text{$t$ and $t'$ satisfy the same formulae of $\Lo_S(\Gg,\Ob)$.}
+\]
+
+Three features distinguish this from the two existing members of the family.
+
+\begin{enumerate}
+\item \emph{The topos is replaced by a coalgebra in sets.} The only semantic object is the weighted
+transition system on closed terms modulo the equations. Predicates are subsets of terms.
+\item \emph{The collection is a parameter, and it enters in one place.} It is the branching type of the
+coalgebra, and it determines the modalities. The equivalence the logic characterises moves with it.
+\item \emph{Spatial connectives are not primitive.} They are behavioural connectives of the observer
+extension, which is constructed once.
+\end{enumerate}
+
+\subsection{What is not claimed}
+
+The construction gives up a good deal of what Native Type Theory provides: dependent types,
+quantification over types, and reasoning about open terms. We work at the terminal stage of the
+presheaf topos, that is, with closed terms. The Hypercube remains the right tool for generating type
+systems; \S\ref{sec:compare} says how its modal types sit inside the logic generated here.
+
+Results are marked \st{proved} when the proof is in this note, \st{inherited} when it is proved in a
+companion note under that note's hypotheses, \st{sketch} when the argument is indicated but not
+carried out, and \st{open} otherwise. The status table is in \S\ref{sec:status}. Four restrictions hold
+throughout: bisimilarity is \emph{strong}; structural observation is restricted to \emph{first-order}
+constructors, as in \cite{Ext}; labels are compared up to the equations, not up to bisimilarity
+(Problem~\ref{prob:labels}); and branching is finite per label.
+
+\section{Inputs}
+\label{sec:inputs}
+
+\begin{definition}[GSLT; interactive]
+A \emph{graph-structured lambda theory} is a triple $\Gg = (\Sigma,E,R)$: the signature $\Sigma$ of a
+lambda theory, a set $E$ of equations and a set $R$ of rewrite rules. We write $=_E$ for the least
+congruence containing $E$. $\Gg$ is \emph{interactive} when $\Sigma$ has a distinguished binary
+constructor $\Kc$, the \emph{cut}, such that the left-hand side of every rule is of the form
+$\Kc(l_1,l_2)$ up to $=_E$.
+\end{definition}
+
+This is the definition of \cite{Omnibus,Ext}. In f1r3lang a GSLT is a language definition: the
+\texttt{types} and \texttt{terms} blocks give $\Sigma$, the \texttt{equations} block gives $E$, and the
+\texttt{rewrites} block gives $R$ \cite{Dev}. Parallel composition is the cut for CCS, the
+$\pi$-calculus and the \rhoc\ calculus; application is the cut for the lambda calculus.
+
+\begin{definition}[Observation signature]
+An \emph{observation signature} is a set $\Ob \subseteq \Sigma$ of first-order constructors: those an
+observer is permitted to take apart.
+\end{definition}
+
+\begin{definition}[Collection]
+\label{def:collection}
+Let $S$ be a semiring. For a set $X$, $\MS(X)$ is the set of finitely supported functions
+$\mu : X \to S$; for $A \subseteq X$ we write $\mu(A) = \sum_{x \in A} \mu(x)$, a finite sum. For
+$f : X \to Y$, $\MS(f)(\mu)(y) = \mu(f^{-1}(y))$. The \emph{natural preorder} of $S$ is
+\[
+r \sqsubseteq s \quad\Longleftrightarrow\quad \exists r'.\ r + r' = s .
+\]
+$S$ is \emph{positive} when $\sqsubseteq$ is antisymmetric.
+\end{definition}
+
+$\MS$ is the free $S$-semimodule monad. For $S = \Bool$ it is the finite powerset; for $S = \Nat$,
+finite multisets; for $S = \Rnn$, finite measures, with finite distributions the submonad of total
+weight one. These are the collections we call \emph{Set-like}. Only the additive structure of $S$ is
+used below; the multiplication is what makes $\MS$ a monad, and it becomes visible in the valued
+semantics of Problem~\ref{prob:valued}.
+
+\begin{remark}[What positivity excludes]
+\label{rem:positive}
+$\Bool$, $\Nat$ and $\Rnn$ are positive, with $\sqsubseteq$ the usual order. A positive semiring is
+zero-sum-free: if $r + r' = 0$ then $r \sqsubseteq 0 \sqsubseteq r$, so $r = 0$. Rings are not
+positive: in $\mathbb{Z}$ or $\mathbb{C}$ every element is below every other. This is the point at
+which signed or complex weights leave the scope of the theorem, and it is the same fact as
+cancellation making a reachable branch invisible.
+\end{remark}
+
+\begin{definition}[Weight decoration]
+A \emph{weight decoration} is a function $w$ assigning to each derivation of the transition system of
+\S\ref{sec:lts} a non-zero element of $S$. The \emph{trivial} decoration is $w \equiv 1$.
+\end{definition}
+
+For $\Bool$ and $\Nat$ the trivial decoration is the only one of interest. For $\Rnn$ the decoration
+is the rate or propensity data that a graded \texttt{where} clause supplies \cite{Dev}.
+
+\section{Step one: the observer extension}
+\label{sec:companion}
+
+The first step is the construction of \cite{Ext}, recalled without change.
+
+\begin{definition}[Observer extension {\cite[Def.~14]{Ext}}]
+\label{def:ext}
+$\Obs(\Gg,\Ob) = (\Sigma^\Ob, E, R^\Ob)$ is obtained from $\Gg$ by adding, for each $C \in \Ob$ of
+profile $\tau_1 \times \cdots \times \tau_n \to \tau$:
+\begin{itemize}
+\item a fresh sort $A_C$ and a freely adjoined former
+$\args_C : \tau_1 \times \cdots \times \tau_n \to A_C$;
+\item nullary \emph{probe atoms} $\Ask_C$, $\Bld_C$ and $\Get_{C,i}$ for $1 \le i \le n$, with $\Kc$
+overloaded so that a probe may meet a term of sort $\tau$ or $A_C$;
+\item the \emph{administrative} rules
+\begin{align*}
+\mathrm{ask}_C   &: \;\; \Kc(\Ask_C,\, C(x_1,\dots,x_n)) \;\longrightarrow\; \args_C(x_1,\dots,x_n),\\
+\mathrm{get}_{C,i} &: \;\; \Kc(\Get_{C,i},\, \args_C(x_1,\dots,x_n)) \;\longrightarrow\; x_i,\\
+\mathrm{bld}_C   &: \;\; \Kc(\Bld_C,\, \args_C(x_1,\dots,x_n)) \;\longrightarrow\; C(x_1,\dots,x_n).
+\end{align*}
+\end{itemize}
+$E$ is unchanged. We write $\Gg^+$ for $\Obs(\Gg,\Sigma)$ when every constructor of $\Sigma$ is
+first-order.
+\end{definition}
+
+The extension is again an interactive GSLT with the same cut, and it neither creates nor destroys
+transitions of the original rules \cite[Prop.~15]{Ext}. The equations may instead be presented as
+pairs of administrative rewrites; we keep them as equations, as \cite{Ext} does, so that the branching
+of $\mathrm{ask}_C$ is exactly $E$-matching. We write $\ask_C$ for the context $\Kc(\Ask_C,-)$ and
+$\get_{C,i}$ for $\Kc(\Get_{C,i},-)$.
+
+\begin{remark}[Capability safety]
+\label{rem:ocaps}
+As it stands the extension is not object-capability safe: any context may open any term. The repair is
+to have each constructor instance carry an identifier minted at creation and demanded at destruction,
+so that $\Ask_C$ becomes $\Ask_C(k)$ and fires only against an instance created with $k$. This changes
+which probes a given observer holds, hence which labels it can offer, and nothing else in what follows:
+the observer class is a parameter of the label discipline already (\S\ref{sec:lts}). We do not develop
+it here, and neither does \cite{Ext}.
+\end{remark}
+
+\section{Step two: the weighted transition system}
+\label{sec:lts}
+
+\subsection{Labels and derivations}
+
+Fix $\Gg^\Ob = \Obs(\Gg,\Ob)$. Let $\Terms$ be the set of closed terms of $\Sigma^\Ob$ modulo $=_E$,
+of all sorts. Following \cite{LM00} in the open form of \cite{BIHOL}, a transition
+$t \xrightarrow{c} u$ is asserted when there are a rule $l \to r$ and a context $d$ such that
+$c[t] = d[l]$ is an idempotent relative pushout and $u = d[r]$. The context $c$ is then a \emph{least}
+context enabling the rewrite. Minimality is relative to a class $D$ of admissible observer contexts
+\cite{BIHOL}; we suppress $D$ from the notation.
+
+\begin{definition}[Derivation]
+A \emph{derivation} of $t$ at label $c$ is a pair of a rule and such a square, up to isomorphism of
+squares. $\Der(t,c)$ is the set of derivations of $t$ at $c$, and $\tgt(d) \in \Terms$ is the target
+of the derivation $d$. $\Lab$ is the set of labels, taken modulo $=_E$.
+\end{definition}
+
+A derivation is a \emph{selection} of a redex, not a reduct: a term with two copies of the same redex
+has two derivations with one target. The distinction is invisible when $S = \Bool$ and is the whole
+content of the construction when $S = \Nat$ \cite[\S9.1]{Ext}.
+
+\begin{hypothesis}[Labels exist]
+\label{hyp:rpo}
+$\Gg^\Ob$ has the relative pushouts needed for the transitions above to be defined, in the sense of
+\cite{BIHOL}.
+\end{hypothesis}
+
+\begin{hypothesis}[Finitely many derivations]
+\label{hyp:fin}
+For every $t \in \Terms$ and $c \in \Lab$, the set $\Der(t,c)$ is well defined on the $=_E$-class of
+$t$ and is finite.
+\end{hypothesis}
+
+Hypothesis~\ref{hyp:rpo} is inherited from \cite{BIHOL}, where it is established for the \rhoc\
+calculus and the $\pi$-calculus and is an obligation in general. Hypothesis~\ref{hyp:fin} asks that
+$E$-matching be finitary. It holds when $E$ makes $\Kc$ associative and commutative with a unit and
+terms are finite. It fails when $E$ contains an unfolding law for replication, since such a term has
+infinitely many decompositions; Remark~\ref{rem:infinitary} says what replaces it. Note that the
+hypothesis bounds the derivations \emph{per label}. A term may have infinitely many labels, and in a
+higher-order calculus it always does.
+
+\subsection{The coalgebra}
+
+\begin{definition}[Derived $S$-weighted transition system]
+\label{def:delta}
+Given a weight decoration $w$, define $\delta : \Terms \to \MS(\Terms)^{\Lab}$ by
+\[
+\delta(t)(c)(u) \;=\; \sum_{\substack{d \in \Der(t,c)\\ \tgt(d) = u}} w(d).
+\]
+\end{definition}
+
+By Hypothesis~\ref{hyp:fin} the sum is finite and $\delta(t)(c)$ has finite support, so $\delta$ is a
+coalgebra for the functor $F_S(X) = \MS(X)^{\Lab}$ on sets. The three instances:
+
+\begin{center}
+\small
+\begin{tabular}{@{}llL{0.52\textwidth}@{}}
+\toprule
+$S$ & decoration & $\delta(t)(c)(u)$ \\
+\midrule
+$\Bool$ & trivial & whether $t \xrightarrow{c} u$ \\
+$\Nat$ & trivial & the number of derivations of $t$ at $c$ with target $u$ \\
+$\Rnn$ & rates & the total rate from $t$ to $u$ at $c$ \\
+$\Rnn$, normalised & rates & the probability of reaching $u$, given that a $c$-step is taken \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The normalised system divides $\delta(t)(c)$ by its total weight $\delta(t)(c)(\Terms)$ wherever that
+is non-zero. It is again an $\Rnn$-weighted system, so distributions need no separate treatment: the
+theorem for $\Rnn$ applies to it as it stands.
+
+\begin{lemma}[Support; \st{proved}]
+\label{lem:support}
+If $S$ is positive then $\delta(t)(c)(A) \neq 0$ iff $t \xrightarrow{c} u$ for some $u \in A$.
+\end{lemma}
+
+\begin{proof}
+Decorations are non-zero, and in a zero-sum-free semiring a finite sum is zero only if every summand
+is. So $\delta(t)(c)(u) \neq 0$ iff some derivation has target $u$, and $\delta(t)(c)(A) \neq 0$ iff
+$\delta(t)(c)(u) \neq 0$ for some $u \in A$.
+\end{proof}
+
+\section{\texorpdfstring{$S$}{S}-bisimilarity}
+\label{sec:bisim}
+
+\begin{definition}[$S$-bisimulation]
+\label{def:bisim}
+An equivalence relation $\mathcal{R}$ on $\Terms$ is an \emph{$S$-bisimulation} when $t \mathrel{\mathcal{R}} t'$
+implies, for every label $c$ and every $\mathcal{R}$-class $B$,
+\[
+\delta(t)(c)(B) \;=\; \delta(t')(c)(B).
+\]
+Terms $t,t'$ are \emph{$S$-bisimilar}, $t \bisS t'$, when some $S$-bisimulation relates them.
+\end{definition}
+
+This is behavioural equivalence for $F_S$-coalgebras \cite{Rutten00}: $\mathcal{R}$ is an
+$S$-bisimulation exactly when the quotient map $\Terms \to \Terms/\mathcal{R}$ is a coalgebra morphism
+for some structure on the quotient. For the three semirings of interest $\MS$ preserves weak pullbacks
+\cite{GummSchroeder01}, so it coincides with coalgebraic bisimilarity defined by spans.
+
+\begin{lemma}[\st{proved}]
+\label{lem:largest}
+$\bisS$ is an $S$-bisimulation, and hence the largest one.
+\end{lemma}
+
+\begin{proof}
+Let $\mathcal{R}$ be the join, in the lattice of equivalence relations, of all $S$-bisimulations; it
+is $\bisS$ made transitive, and we show it is an $S$-bisimulation, from which the two coincide. Each
+$\mathcal{R}$-class $B$ is a union of $\mathcal{R}_i$-classes for each $S$-bisimulation $\mathcal{R}_i$.
+If $t \mathrel{\mathcal{R}_i} t'$ then, summing over the finitely many $\mathcal{R}_i$-classes inside
+$B$ that meet $\supp\delta(t)(c) \cup \supp\delta(t')(c)$, we get $\delta(t)(c)(B) = \delta(t')(c)(B)$.
+A pair in $\mathcal{R}$ is joined by a finite chain of such steps, and the equality passes along the
+chain.
+\end{proof}
+
+\begin{proposition}[The three instances; \st{proved} for $\Bool$, standard for the others]
+\label{prop:instances}
+\begin{enumerate}
+\item For $S = \Bool$, $\bisS$ is strong bisimilarity of the context-labelled transition system: the
+largest symmetric $\mathcal{R}$ such that $t \mathrel{\mathcal{R}} t'$ and $t \xrightarrow{c} u$ imply
+$t' \xrightarrow{c} u'$ with $u \mathrel{\mathcal{R}} u'$.
+\item For $S = \Nat$, $\bisS$ is counting bisimilarity: related terms have, at each label, the same
+number of derivations into each class.
+\item For normalised $\Rnn$, $\bisS$ is probabilistic bisimilarity in the sense of Larsen and Skou
+\cite{LS91}.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(1) Ordinary bisimilarity is an equivalence, and for an equivalence the transfer condition says that
+$t$ has a $c$-successor in a class $B$ iff $t'$ does, which by Lemma~\ref{lem:support} is
+$\delta(t)(c)(B) = \delta(t')(c)(B)$ in $\Bool$. So it is a $\Bool$-bisimulation, and conversely every
+$\Bool$-bisimulation is a bisimulation. (2) and (3) are Definition~\ref{def:bisim} read in $\Nat$ and
+in $[0,1]$; the latter is the definition of \cite{LS91}.
+\end{proof}
+
+\begin{lemma}[Weights refine support; \st{proved}]
+\label{lem:refine}
+If $S$ is positive, every $S$-bisimulation is a $\Bool$-bisimulation of the underlying unweighted
+system. Hence $\bisS$ is contained in ordinary context-labelled bisimilarity.
+\end{lemma}
+
+\begin{proof}
+If $t \mathrel{\mathcal{R}} t'$ and $t \xrightarrow{c} u$ with $u$ in the class $B$, then
+$\delta(t)(c)(B) \neq 0$ by Lemma~\ref{lem:support}, so $\delta(t')(c)(B) \neq 0$, so $t'$ has a
+$c$-successor in $B$.
+\end{proof}
+
+\section{Step three: the logic}
+\label{sec:logic}
+
+\begin{definition}[The generated logic]
+\label{def:logic}
+The formulae of $\Lo_S(\Gg,\Ob)$ are
+\[
+\varphi \;::=\; \top \;\mid\; \neg\varphi \;\mid\; \varphi \wedge \psi
+\;\mid\; \dia{c}\varphi \;\mid\; \dia{c}_r\,\varphi
+\qquad (c \in \Lab,\ r \in S).
+\]
+Satisfaction is defined on $\Terms$, with $\sem{\varphi} = \{\,t : t \models \varphi\,\}$:
+\begin{align*}
+t \models \dia{c}\varphi \quad&\Longleftrightarrow\quad \delta(t)(c)(\sem{\varphi}) \neq 0,\\
+t \models \dia{c}_r\,\varphi \quad&\Longleftrightarrow\quad r \sqsubseteq \delta(t)(c)(\sem{\varphi}),
+\end{align*}
+and the propositional connectives are Boolean. Disjunction, implication and $[c]\varphi =
+\neg\dia{c}\neg\varphi$ are defined as usual. We write $t \equiv t'$ when $t$ and $t'$ satisfy the same
+formulae.
+\end{definition}
+
+Formulae are sorted in the evident way, by the sort of the terms they describe; we suppress sorts. The
+modalities are the predicate liftings of $\MS$ that compare the weight of a set against a threshold,
+taken once per label. In the three instances:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lL{0.26\textwidth}L{0.50\textwidth}@{}}
+\toprule
+$S$ & modality & reading of $\dia{c}_r\,\varphi$ \\
+\midrule
+$\Bool$ & $\dia{c}\varphi$ (and $r = 1$ adds nothing) & in context $c$, some step leads to $\varphi$:
+the context-indexed Hennessy--Milner modality \cite{HM85} \\
+$\Nat$ & $\dia{c}_n\,\varphi$ & in context $c$, at least $n$ derivations lead to $\varphi$: the graded
+modality \cite{Fine72} \\
+$\Rnn$ & $\dia{c}_q\,\varphi$ & in context $c$, the rate (normalised: the probability) of reaching
+$\varphi$ is at least $q$ \cite{LS91,DEP02} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+By Lemma~\ref{lem:support}, for positive $S$ the plain modality $\dia{c}\varphi$ says that some
+$c$-step leads to $\varphi$, whatever $S$ is. It is included as a primitive because for $\Rnn$ it is
+not a single threshold.
+
+\section{The adequacy theorem}
+\label{sec:adequacy}
+
+\begin{theorem}[Adequacy; \st{proved}]
+\label{thm:adequacy}
+Let $S$ be a positive semiring and let $\delta : \Terms \to \MS(\Terms)^{\Lab}$ be any $S$-weighted
+transition system; in particular the one derived from $(\Gg,\Ob,w)$ under Hypotheses~\ref{hyp:rpo}
+and~\ref{hyp:fin}. Then for all $t,t' \in \Terms$,
+\[
+t \bisS t' \quad\Longleftrightarrow\quad t \equiv t'.
+\]
+\end{theorem}
+
+\begin{proof}
+\emph{Soundness} ($\Rightarrow$). We show by induction on $\varphi$ that $\sem{\varphi}$ is closed under
+$\bisS$, that is, a union of $\bisS$-classes. The cases $\top$, $\neg$ and $\wedge$ are immediate. For
+the modalities, let $t \bisS t'$ and let $A = \sem{\varphi}$, closed by the induction hypothesis. The
+classes inside $A$ that meet $\supp\delta(t)(c) \cup \supp\delta(t')(c)$ are finitely many, say
+$B_1,\dots,B_k$, and
+\[
+\delta(t)(c)(A) = \sum_{j} \delta(t)(c)(B_j) = \sum_{j} \delta(t')(c)(B_j) = \delta(t')(c)(A)
+\]
+by Lemma~\ref{lem:largest}. Both $\dia{c}\varphi$ and $\dia{c}_r\,\varphi$ depend on $t$ only through
+$\delta(t)(c)(A)$, so $t$ and $t'$ agree on them.
+
+\emph{Completeness} ($\Leftarrow$). We show that $\equiv$ is an $S$-bisimulation. It is an equivalence.
+Let $t \equiv t'$, let $c$ be a label and let $B$ be an $\equiv$-class. Put
+$U = \supp\delta(t)(c) \cup \supp\delta(t')(c)$, a finite set. If $B \cap U = \varnothing$ both weights
+are $0$. Otherwise fix $b \in B$. For each $u \in U \setminus B$ we have $u \not\equiv b$, so there is a
+formula $\psi_u$ with $b \models \psi_u$ and $u \not\models \psi_u$, replacing a separating formula by
+its negation if necessary. Every element of $B$ satisfies $\psi_u$, because $B$ is the $\equiv$-class
+of $b$. Let
+\[
+\varphi \;=\; \bigwedge_{u \in U \setminus B} \psi_u ,
+\]
+a finite conjunction, $\top$ if $U \subseteq B$. Then $B \subseteq \sem{\varphi}$ and
+$\sem{\varphi} \cap U \subseteq B$, so $\sem{\varphi} \cap U = B \cap U$ and therefore
+\[
+\delta(t)(c)(\sem{\varphi}) = \delta(t)(c)(B), \qquad \delta(t')(c)(\sem{\varphi}) = \delta(t')(c)(B).
+\]
+Write $r = \delta(t)(c)(B)$ and $r' = \delta(t')(c)(B)$. Since $r \sqsubseteq r$ we have
+$t \models \dia{c}_r\,\varphi$, hence $t' \models \dia{c}_r\,\varphi$, that is, $r \sqsubseteq r'$.
+Symmetrically $r' \sqsubseteq r$. As $S$ is positive, $r = r'$.
+\end{proof}
+
+The proof uses three things and it is worth naming where. Negation is used once, to orient the
+separating formulae. Finite support is used once, to make the conjunction finite. Positivity is used
+once, in the last line. The plain modality $\dia{c}$ is not used in the completeness direction at all;
+it is there for \S\ref{sec:sugar}.
+
+\begin{remark}[The theorem is about the coalgebra, not about how it was derived]
+Nothing in the proof refers to contexts, pushouts or the cut. Hypothesis~\ref{hyp:rpo} is needed for
+the transition system to exist and for $\bisS$ to be the equivalence one wants, in particular for it
+to be a congruence \cite{BIHOL}. It is not needed for the logic to characterise $\bisS$. This is the
+sense in which the theorem is proved once: a change to the label discipline changes $\delta$ and
+leaves the proof alone.
+\end{remark}
+
+\begin{remark}[Thresholds]
+For $S = \Rnn$ the grammar has uncountably many formulae. Rational thresholds suffice: if $r < r'$,
+any rational $q$ with $r < q \le r'$ gives a formula $\dia{c}_q\,\varphi$ satisfied by $t'$ and not by
+$t$.
+\end{remark}
+
+\begin{remark}[Negation]
+\label{rem:negation}
+For $S = \Bool$ negation cannot be dropped: without it the logic characterises simulation equivalence.
+For normalised $\Rnn$ it can, by the theorem of Desharnais, Edalat and Panangaden \cite{DEP02}, whose
+logic has only $\top$, $\wedge$ and $\dia{a}_q$. We keep negation uniformly because it costs nothing
+in the theorem and the \texttt{where} clause has it.
+\end{remark}
+
+\begin{remark}[Infinite branching]
+\label{rem:infinitary}
+Without Hypothesis~\ref{hyp:fin} the proof goes through for $S = \Bool$ with conjunctions over sets of
+the cardinality of the branching, as for Hennessy--Milner logic. For $\Nat$ and $\Rnn$ the sums
+defining $\delta(t)(c)(A)$ become infinite, and $S$ must be replaced by a completion, $\Nat \cup
+\{\infty\}$ or $[0,\infty]$. We have not checked the theorem in that generality. The general
+expressivity theorems of coalgebraic modal logic \cite{Pattinson04,Schroeder08} are stated for finitary
+functors and do not cover $\MS(-)^{\Lab}$ for infinite $\Lab$ directly, which is why the proof above is
+given by hand.
+\end{remark}
+
+\section{Step four: spatial connectives as abbreviations}
+\label{sec:sugar}
+
+\begin{definition}[Structural connectives]
+\label{def:sugar}
+For an $n$-ary $C \in \Ob$ and formulae $\varphi_1,\dots,\varphi_n$, define
+\[
+C(\varphi_1,\dots,\varphi_n) \;:=\; \dia{\ask_C}\,\bigwedge_{i=1}^{n} \dia{\get_{C,i}}\,\varphi_i ,
+\]
+with the empty conjunction read as $\top$ when $n = 0$.
+\end{definition}
+
+\begin{lemma}[Exposure {\cite[Lemma~18]{Ext}}; \st{inherited}]
+\label{lem:exposure}
+For $t \in \Terms$ and $C \in \Ob$,
+\[
+t \xrightarrow{\ask_C} \args_C(t_1,\dots,t_n) \quad\text{iff}\quad t =_E C(t_1,\dots,t_n);
+\]
+and $\args_C(t_1,\dots,t_n)$ has exactly one transition with label
+$\get_{C,i}$, to $t_i$.
+\end{lemma}
+
+\begin{proposition}[Desugaring; \st{proved} from Lemma~\ref{lem:exposure}]
+\label{prop:desugar}
+Let $S$ be positive. For every $t \in \Terms$,
+\[
+t \models C(\varphi_1,\dots,\varphi_n)
+\quad\Longleftrightarrow\quad
+t =_E C(t_1,\dots,t_n) \ \text{with}\ t_i \models \varphi_i \ \text{for each}\ i .
+\]
+Equivalently, $\sem{C(\vec\varphi\,)}$ is the image of
+$\sem{\varphi_1} \times \cdots \times \sem{\varphi_n}$ under $C$.
+\end{proposition}
+
+\begin{proof}
+By Lemma~\ref{lem:support}, $t \models \dia{\ask_C}\psi$ iff $t \xrightarrow{\ask_C} u$ for some
+$u \models \psi$. By Lemma~\ref{lem:exposure} the $\ask_C$-successors of $t$ are the terms
+$\args_C(\vec t\,)$ with $t =_E C(\vec t\,)$. For such a $u$, again by both lemmas,
+$u \models \dia{\get_{C,i}}\varphi_i$ iff $t_i \models \varphi_i$.
+\end{proof}
+
+The right-hand side is the satisfaction clause that \cite{Zeus} takes as the definition of a structural
+connective, that \cite{Ext} takes as the definition of its structural fragment, and that interprets the
+structural type former $f^\sharp$ of \cite{Hypercube} as an image subobject. So the abbreviation is the
+connective. When $C$ is the cut and $E$ makes it associative and commutative with a unit,
+$\Kc(\varphi,\psi)$ is the separating conjunction of \cite{CC03}: the existential over decompositions
+has become an existential over $\ask_\Kc$-transitions. For the \rhoc\ calculus, taking $C$ to be
+quotation gives the name predicate of namespace logic \cite{MR05b}.
+
+\begin{corollary}[Adequacy with spatial connectives; \st{proved} given the above]
+\label{cor:sbl}
+Under Hypotheses~\ref{hyp:rpo} and~\ref{hyp:fin} for $\Obs(\Gg,\Ob)$, the logic with primitive
+structural connectives $C(\vec\varphi\,)$ for $C \in \Ob$, interpreted by the clause of
+Proposition~\ref{prop:desugar}, together with the modalities of Definition~\ref{def:logic}, has logical
+equivalence $\bisS$ on $\Terms$.
+\end{corollary}
+
+\begin{proof}
+Its formulae are formulae of $\Lo_S(\Gg,\Ob)$ up to the abbreviation, with the same satisfaction
+relation by Proposition~\ref{prop:desugar}, and it contains all of $\Lo_S(\Gg,\Ob)$.
+\end{proof}
+
+\subsection{The target moves with the observation signature}
+\label{sec:dial}
+
+The corollary is a statement about bisimilarity in $\Obs(\Gg,\Ob)$, and that relation depends on
+$\Ob$. This must be said plainly, because it is where the apparent conflict between adequacy and the
+discriminating power of spatial formulae is resolved \cite{Ext}.
+
+\begin{corollary}[The two endpoints]
+\label{cor:endpoints}
+Let $S$ be positive, with the trivial decoration on administrative rules.
+\begin{enumerate}
+\item \emph{(\st{proved})} For $\Ob = \varnothing$ there are no structural connectives, the logic is
+the context-indexed modal logic of $\Gg$, and it characterises $\bisS$ on $\Gg$ itself.
+\item \emph{(\st{inherited})} For $\Ob = \Sigma$ with $\Sigma$ first-order and $E$ admissible in the
+sense of \cite[Def.~11]{Ext}, two closed terms of $\Sigma$ satisfy the same formulae iff they are
+equal modulo $E$.
+\end{enumerate}
+\end{corollary}
+
+\begin{proof}
+(1) is Theorem~\ref{thm:adequacy}. For (2): $\Terms$ is taken modulo $=_E$, so terms equal modulo $E$ are the same state and are
+$S$-bisimilar. Conversely, by Lemma~\ref{lem:refine} $\bisS$ is contained in ordinary bisimilarity of
+$\Gg^+$ with labels compared up to $=_E$, which is contained in the bisimilarity of \cite{Ext}, where
+label payloads are compared more permissively; and by the Reconstruction Theorem
+\cite[Thm.~21]{Ext} that relation is $=_E$ on closed $\Sigma$-terms. Now apply
+Theorem~\ref{thm:adequacy}.
+\end{proof}
+
+Between the endpoints, enlarging $\Ob$ refines the equivalence \cite[Prop.~32]{Ext}. A user who wants the full spatial
+vocabulary gets a logic that is adequate for the equational theory, which is the finest relation a
+spatial logic can respect. A user who wants adequacy for behaviour alone takes $\Ob = \varnothing$ and
+has no spatial connectives. The useful settings are the intermediate ones, where $\Ob$ lists what an
+observer is actually entitled to open; with the capability discipline of Remark~\ref{rem:ocaps} that
+entitlement is per instance.
+
+\begin{remark}[Counted and weighted structure]
+The thresholded form $\dia{\ask_C}_r$ is a formula of the logic too. For $S = \Nat$ and $C$ the cut,
+$\dia{\ask_\Kc}_k\bigl(\dia{\get_{\Kc,1}}\varphi \wedge \dia{\get_{\Kc,2}}\psi\bigr)$ says that there
+are at least $k$ ways of splitting the term into a part satisfying $\varphi$ and a part satisfying
+$\psi$. Ways are counted as derivations, so the count depends on the convention fixed by
+Hypothesis~\ref{hyp:fin}. Graded spatial connectives therefore come with the construction; we have not
+studied them.
+\end{remark}
+
+\section{The algorithm, assembled}
+\label{sec:algorithm}
+
+\begin{center}
+\fbox{\begin{minipage}{0.92\textwidth}
+\textbf{Input.} A language definition $\Gg = (\Sigma,E,R)$ with cut $\Kc$; an observation signature
+$\Ob \subseteq \Sigma$; a positive semiring $S \in \{\Bool,\Nat,\Rnn\}$; for $\Rnn$, a weight
+decoration and a choice of whether to normalise.
+
+\medskip
+\textbf{Step 1.} Form $\Obs(\Gg,\Ob)$: for each $C \in \Ob$ add $\args_C$, the probes
+$\Ask_C,\Get_{C,i},\Bld_C$ and the three administrative rules. \emph{Linear in the size of $\Ob$.}
+
+\smallskip
+\textbf{Step 2.} For each rule and each proper subterm position of its left-hand side, record the
+context that completes that subterm to the left-hand side. These are the label schemata
+(\S\ref{sec:compare}). The transition function $\delta$ sums decoration weights over derivations.
+
+\smallskip
+\textbf{Step 3.} Emit the grammar: $\top$, $\neg$, $\wedge$, and for each label schema the modalities
+$\dia{c}$ and $\dia{c}_r$ with $r \in S$.
+
+\smallskip
+\textbf{Step 4.} For each $C \in \Ob$ emit the abbreviation
+$C(\vec\varphi\,) := \dia{\ask_C}\bigwedge_i \dia{\get_{C,i}}\varphi_i$.
+
+\medskip
+\textbf{Output.} The logic $\Lo_S(\Gg,\Ob)$, with logical equivalence $\bisS$ on $\Obs(\Gg,\Ob)$.
+\end{minipage}}
+\end{center}
+
+The output grammar is the condition grammar of the \texttt{where} clause \cite[\S9]{Omnibus}, with two
+changes: the spatial connectives are restricted to $\Ob$, and the behavioural modality carries an
+optional threshold. A crisp condition is a formula; a graded condition is the weight
+$\delta(t)(c)(\sem{\varphi})$ that the thresholds are compared against.
+
+\begin{example}[The \rhoc\ calculus \cite{MR05a}]
+Take the presentation of \cite[\S4.2]{Hypercube} at arity one, with cut $\mid$ and the communication
+rule $\mathsf{out}(n,p) \mid \mathsf{in}(n,\lambda x.q) \to q[@p/x]$. Let
+$\Ob = \{\mathbf{0}, \mid, \mathsf{out}, @, *\}$; input binds and is outside the first-order fragment.
+\begin{itemize}
+\item \emph{Behavioural.} The term $\mathsf{out}(n,p)$ has, for each $q$, the label
+$c_q = (-) \mid \mathsf{in}(n,\lambda x.q)$ and the single derivation to $q[@p/x]$. The formula
+$\dia{c_q}\varphi$ says: offered that receiver, the term can step to a $\varphi$.
+\item \emph{Spatial.} $\mathsf{out}(@\varphi,\psi)$ unfolds to
+$\dia{\ask_{\mathsf{out}}}\bigl(\dia{\get_{\mathsf{out},1}}\dia{\ask_@}\dia{\get_{@,1}}\varphi \wedge
+\dia{\get_{\mathsf{out},2}}\psi\bigr)$: a send, on a name quoting a $\varphi$, of a $\psi$.
+\item \emph{Counted.} With $S = \Nat$, the term $\mathsf{out}(n,p) \mid \mathsf{out}(n,p)$ has two
+derivations at $c_q$ with the same target, so it satisfies $\dia{c_q}_2\top$; with $S = \Bool$ the two
+are one.
+\end{itemize}
+\end{example}
+
+\begin{remark}[Checking a formula]
+\label{rem:check}
+When the derivations of a term at a label can be enumerated, satisfaction of a single formula is
+decidable by recursion on the formula, since each modality inspects finitely many successors. This
+does not decide $\bisS$, which quantifies over all formulae, and it says nothing about extensions of
+the logic with fixed points or with quantification over labels.
+\end{remark}
+
+\section{Comparison with the existing members of the family}
+\label{sec:compare}
+
+\subsection{Native Type Theory}
+
+Native Type Theory takes a theory $\mathsf{T}$, forms the presheaf topos on it, and uses the
+subobject and codomain fibrations of that topos as a logic and a type theory \cite{NT}. Structural
+types are images of constructors. Behaviour enters as an internal graph with source and target maps
+$s,t$, and the modalities are composites of pulling back along one of the two maps and taking an image
+or a secure image along the other. Bisimulation is a type defined inside the language.
+
+The construction here is what remains of that when four choices are made. First, presheaves are
+evaluated at the terminal object, so a predicate is a set of closed terms and not a sieve-valued family
+over all contexts of variables. Second, the graph of rewrites is replaced by the derived
+context-labelled system, so the single pair $(s,t)$ becomes one pair per label; the modality
+$\dia{c}$ for $S = \Bool$ is then inverse image along the target followed by direct image along the
+source, restricted to label $c$. Third, the edges are counted or weighted and not merely detected,
+which is the only place the collection appears. Fourth, structural types are not built by taking
+images of constructors but by observing the administrative transitions, and
+Proposition~\ref{prop:desugar} says the result is the same set.
+
+What is lost is everything that needs the other stages of the topos or its higher-order structure:
+open terms, dependent sums and products, quantification over predicates. What is gained is that the
+relation between the logic and the behavioural equivalence is a theorem with a one-page proof.
+
+\subsection{The Hypercube}
+
+The Hypercube construction generates, for each base rewrite $L \to R$ and each subterm occurrence
+$t_j$ of $L$, the context $K_j$ with $K_j[t_j] = L$, and a modality $\dia{K_j}_{\vec x :: \vec A}B$
+whose rely parameters are the variables free in $K_j$ and not in $t_j$ \cite[\S5.4]{Hypercube}. A term
+has this type when, for all instances $\vec u$ of the rely parameters inhabiting $\vec A$, placing it
+in $K_j[\vec u\,]$ steps to the specified right-hand side, and that right-hand side inhabits $B$.
+
+\begin{proposition}[Labels are instantiated redex positions; \st{sketch}]
+\label{prop:labels}
+Let $\Gg$ be first-order and satisfy the redex-enumeration hypotheses of \cite{BIHOL}. Then every
+label of a closed term is, up to $=_E$, an instance $K_j[\vec u\,]$ of a Hypercube context, with
+$\vec u$ closed.
+\end{proposition}
+
+\begin{proof}[Sketch]
+A minimal enabling context for $t$ arises from an overlap of $t$ with the left-hand side of a rule: $t$
+supplies an instance of a subterm $t_j$ of $L$ and the context supplies the rest of $L$, which is
+$K_j$ with its free variables instantiated. A context supplying more than this is not minimal. The
+enumeration of such overlaps is the redex-IPO enumeration of \cite{BIHOL}; we have not rechecked it
+against the Hypercube's definition of redex position clause by clause.
+\end{proof}
+
+This settles, as far as a sketch can, the relation between the two indexing schemes: the Hypercube
+indexes modalities by label \emph{schemata}, and the logic here indexes them by the closed instances.
+Step 2 of the algorithm in \S\ref{sec:algorithm} relies on it.
+
+\begin{corollary}[Hypercube modal types are invariant; \st{proved} given Proposition~\ref{prop:labels}]
+Suppose each label determines at most one successor. Then the set of terms of type
+$\dia{K_j}_{\vec x :: \vec A}B$ is
+\[
+\bigcap_{\vec u \,\models\, \vec A} \sem{\dia{K_j[\vec u\,]}B},
+\]
+and is closed under $\bisS$ whenever $\sem{B}$ and the $\sem{A_k}$ are definable in
+$\Lo_S(\Gg,\Ob)$.
+\end{corollary}
+
+\begin{proof}
+The displayed set is the Hypercube's rely--possibly reading with ``the specified right-hand side''
+replaced by ``the successor'', which is legitimate under the determinacy assumption. Each
+$\sem{\dia{K_j[\vec u\,]}B}$ is closed under $\bisS$ by the soundness half of
+Theorem~\ref{thm:adequacy}, and an intersection of closed sets is closed.
+\end{proof}
+
+The intersection is in general infinite, so a Hypercube modal type is a property that the logic
+respects without being a formula of it. It becomes a formula once the logic is given a quantifier over
+label parameters, $\forall \vec x :: \vec A.\ \dia{K_j[\vec x\,]}B$, which is what a \texttt{where}
+clause binding variables in earlier groups already writes.
+
+\subsection{The realizability decomposition}
+
+In \cite{Zeus} a formula denotes a collection of witnesses and every connective is of one of three
+kinds. The structural and behavioural kinds are Proposition~\ref{prop:desugar} and
+Definition~\ref{def:logic}. The collection kind is where this note makes a choice that should be
+visible. Here the collection is the \emph{branching type}: a state's successors at a label form an
+element of $\MS(\Terms)$, the modalities are the liftings of $\MS$, and satisfaction is two-valued, so
+the propositional connectives are Boolean for every $S$. In \cite{Zeus} the collection also supplies
+the propositional connectives, with the equations of the collection as structural rules. The two
+readings agree for sets. For multisets and distributions the second reading asks for a semantics
+valued in $S$, in which a formula denotes a weight on terms and the operations of $S$ are the
+connectives. That semantics is easy to write down and its adequacy is not established here
+(Problem~\ref{prob:valued}).
+
+\section{Transport along morphisms}
+\label{sec:functor}
+
+\begin{definition}[Strict morphism]
+Let $\delta_X : X \to \MS(X)^{\Lab_X}$ and $\delta_Y : Y \to \MS(Y)^{\Lab_Y}$ be $S$-weighted
+transition systems. A \emph{strict morphism} is a pair $(F,\Phi)$ of functions $F : X \to Y$ and
+$\Phi : \Lab_X \to \Lab_Y$ such that $\MS(F)\bigl(\delta_X(t)(c)\bigr) = \delta_Y(F t)(\Phi c)$ for all
+$t$ and $c$.
+\end{definition}
+
+This is the on-the-nose case of the context-carrying morphisms proposed in \cite[\S10]{BIHOL}: a map on
+terms together with a map on contexts, with observation in the target restricted to the image of
+$\Phi$. Translate formulae by $\Phi^*(\dia{c}_r\,\varphi) = \dia{\Phi c}_r\,\Phi^*\varphi$, similarly
+for $\dia{c}$, and homomorphically on the propositional connectives.
+
+\begin{proposition}[\st{proved}]
+\label{prop:transport}
+For a strict morphism $(F,\Phi)$, every $t \in X$ and every formula $\varphi$ over $\Lab_X$:
+$t \models \varphi$ iff $F t \models \Phi^*\varphi$.
+\end{proposition}
+
+\begin{proof}
+By induction on $\varphi$ we show $F^{-1}\sem{\Phi^*\varphi} = \sem{\varphi}$. For the modal case,
+\[
+\delta_Y(F t)(\Phi c)\bigl(\sem{\Phi^*\varphi}\bigr)
+= \delta_X(t)(c)\bigl(F^{-1}\sem{\Phi^*\varphi}\bigr)
+= \delta_X(t)(c)\bigl(\sem{\varphi}\bigr),
+\]
+the first equality by strictness and the definition of $\MS(F)$, the second by the induction
+hypothesis.
+\end{proof}
+
+The interesting morphisms, encodings such as that of the $\pi$-calculus into the \rhoc\ calculus,
+satisfy the square only up to bisimilarity and only weakly. Extending the proposition to them is the
+functoriality conjecture of \cite{BIHOL} and is open here as it is there.
+
+\section{Status and open problems}
+\label{sec:status}
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{0.44\textwidth}L{0.17\textwidth}L{0.29\textwidth}@{}}
+\toprule
+Result & Status & Depends on \\
+\midrule
+Lemmas \ref{lem:support}, \ref{lem:largest}, \ref{lem:refine} & \st{proved} & positivity of $S$ \\
+Proposition \ref{prop:instances} (three instances) & \st{proved} / standard & --- \\
+Theorem \ref{thm:adequacy} (adequacy) & \st{proved} & positivity; finite support \\
+Lemma \ref{lem:exposure} (exposure) & \st{inherited} & \cite{Ext}, hence \cite{BIHOL} \\
+Proposition \ref{prop:desugar} (desugaring) & \st{proved} & Lemma \ref{lem:exposure} \\
+Corollary \ref{cor:sbl} (adequacy with spatial connectives) & \st{proved} & Hypotheses \ref{hyp:rpo},
+\ref{hyp:fin} \\
+Corollary \ref{cor:endpoints}(2) (full observation gives $=_E$) & \st{inherited} & Reconstruction
+Theorem of \cite{Ext} \\
+Proposition \ref{prop:labels} (labels are redex positions) & \st{sketch} & redex enumeration in
+\cite{BIHOL} \\
+Proposition \ref{prop:transport} (transport) & \st{proved} & strictness \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{problem}[Labels up to bisimilarity]
+\label{prob:labels}
+In a higher-order calculus a label carries a process, and \cite{Ext} compares such payloads up to
+bisimilarity, not up to $=_E$. With that comparison the label set is a quotient by the very relation
+being defined, and $\delta$ is no longer a coalgebra for a fixed functor. The natural repair on the
+logical side is a modality $\dia{c\langle\vec\psi\,\rangle}\varphi$ whose payload is described by
+formulae. State the transition system, the modality and the adequacy theorem for it. Until this is
+done, the relation characterised here is finer than that of \cite{Ext} on calculi whose labels carry
+payload; the probe labels carry none, so \S\ref{sec:sugar} is unaffected.
+\end{problem}
+
+\begin{problem}[Derivations modulo equations]
+Hypothesis~\ref{hyp:fin} asks that the number of derivations be well defined on $=_E$-classes. Give a
+definition of derivation for which this is a theorem for admissible $E$, and determine for which $E$
+the count is finite. This is the difference between an assumption and a construction for $S = \Nat$
+and $S = \Rnn$.
+\end{problem}
+
+\begin{problem}[Binding]
+Extend the observer extension, and with it \S\ref{sec:sugar}, to constructors that bind. This is
+Problem~1 of \cite{Ext} and is inherited unchanged.
+\end{problem}
+
+\begin{problem}[Weak bisimilarity]
+Give the weak version. For $\Bool$ this is routine once weak congruence is available \cite{BIHOL}. For
+$\Nat$ and $\Rnn$ it requires deciding how weights compose along silent steps, which is where the
+multiplication of $S$ enters.
+\end{problem}
+
+\begin{problem}[The valued semantics]
+\label{prob:valued}
+Define $\sem{\varphi}_S : \Terms \to S$ by
+$\sem{\dia{c}\varphi}_S(t) = \sum_u \delta(t)(c)(u) \cdot \sem{\varphi}_S(u)$, with the operations of
+$S$ as propositional connectives, as the realizability reading of \cite{Zeus} suggests. Determine the
+equivalence it characterises. For $\Bool$ without negation it is the logic of this note without
+negation; for $\Rnn$ it is in the territory of real-valued logics for probabilistic systems.
+\end{problem}
+
+\begin{problem}[Infinite branching and other collections]
+Carry out Remark~\ref{rem:infinitary}. Beyond that, the construction should make sense with $\MS$
+replaced by any finitary functor having a separating family of predicate liftings
+\cite{Pattinson04,Schroeder08}, and in principle with sets replaced by a topos. Neither is a priority.
+\end{problem}
+
+\begin{problem}[Capability-safe observation]
+Carry out Remark~\ref{rem:ocaps}: the extension with instance identifiers, and the statement that the
+logic available to an observer is the one generated by the probes it holds.
+\end{problem}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+The programme of \S\ref{sec:programme} asks that a logic be generated from an operational semantics
+and that its relation to behaviour be a theorem. For the adequate member of the family that is now
+done, under hypotheses stated in full: the observer extension turns structure into behaviour, the
+derived transition system counted in a positive semiring is a coalgebra, the logic is propositional
+logic with one family of threshold modalities per label, and its logical equivalence is the
+bisimilarity that the semiring determines. The topos of Native Type Theory is not needed for this, and
+the collection, which that construction fixes silently, is an explicit input.
+
+Two things in the result are worth carrying away because they are not specific to it. The first is
+that the theorem is indifferent to how the transition system was obtained. All the difficulty of a
+particular language lives in the derivation of its labels; the passage from labelled system to logic
+is uniform. The second is that the equivalence characterised is not one relation but a family, indexed
+by the collection and by what the observer is permitted to do. Corollary~\ref{cor:endpoints} gives the
+two extremes for structural observation: an observer who may open nothing sees behaviour, and an
+observer who may open everything sees the term.
+
+That second point is the subject of a companion paper \cite{WhoIsLooking}. Two disciplines pull on the
+observer parameter in opposite directions. Under the Curry--Howard correspondence a proof is a program
+and the aspiration is \emph{extraction}: the witness is to be recovered from the proof, which in the
+present terms is an observer allowed to open it, and Corollary~\ref{cor:endpoints}(2) says such an
+observer recovers the witness exactly. A zero-knowledge proof wants the reverse: conviction that a
+witness exists, with extraction obstructed. In the present terms, and setting aside the computational bounds that
+the cryptographic definitions add, that is a gating of the admissible observations, chosen so that the witnesses to be protected fall into one class of the resulting
+bisimilarity. Because the adequate logic moves with the observer, each setting of the gate comes with
+its own logic, and the question of what a verifier can learn becomes the question of which formulae
+that logic contains. The companion paper lays the roles of the two disciplines side by side in these
+terms and treats the rewinding of a prover as an observation in the sense of Abramsky and Vickers
+\cite{AbramskyVickers93}. The construction given here is what it stands on: a logic that is adequate
+for a bisimilarity, for each choice of who is looking.
+
+\paragraph{Acknowledgement.} This note was drafted in dialogue with Claude (Anthropic).
+
+\begin{thebibliography}{99}
+
+\bibitem{NT} C.~Williams and M.~Stay. Native type theory. In \emph{Proc.\ Applied Category Theory
+2021}, \emph{Electronic Proceedings in Theoretical Computer Science} 372:116--132, 2022.
+
+\bibitem{Hypercube} M.~Stay, L.~G.~Meredith and C.~Wells. Generating hypercubes of type systems.
+Draft, F1R3FLY.io publications, \texttt{drafts/Hypercube}, 2026.
+
+\bibitem{Zeus} L.~G.~Meredith. Splitting the mind of Zeus. Working note, F1R3FLY.io publications,
+\texttt{on-the-nature-of-logic}, 2026.
+
+\bibitem{BIHOL} C.~B.~Wells and M.~Stay. Behavior in higher-order languages. In preparation,
+F1R3FLY.io publications, \texttt{behavior-in-higher-order-languages}, 2026.
+
+\bibitem{Ext} L.~G.~Meredith. Every constructor an interaction: observer extensions, and the
+discriminating power of spatial formulae in interactive graph-structured lambda theories. Working
+note, second draft, F1R3FLY.io publications, \texttt{spatial-formulae-discrimination-power}, 2026.
+
+\bibitem{Omnibus} Graph-structured lambda theories: a reference for the working
+developer. F1R3FLY.io working note, publications repository, \texttt{GSLT-intro}, 2026.
+
+\bibitem{Dev} L.~G.~Meredith. f1r3lang for the working software developer. Working note, F1R3FLY.io
+publications, \texttt{MeTTaIL4WorkingDev}, 2026.
+
+\bibitem{WhoIsLooking} L.~G.~Meredith. Who is looking? Working note, in preparation, F1R3FLY.io,
+2026.
+
+\bibitem{LADL} M.~Stay and L.~G.~Meredith. Logic as a distributive law. \emph{arXiv:1610.02247}, 2016.
+
+\bibitem{StayMeredith17} M.~Stay and L.~G.~Meredith. Representing operational semantics with enriched
+Lawvere theories. \emph{arXiv:1704.03080}, 2017.
+
+\bibitem{Abramsky91} S.~Abramsky. Domain theory in logical form. \emph{Annals of Pure and Applied
+Logic} 51(1--2):1--77, 1991.
+
+\bibitem{AbramskyVickers93} S.~Abramsky and S.~Vickers. Quantales, observational logic and process
+semantics. \emph{Mathematical Structures in Computer Science} 3(2):161--227, 1993.
+
+\bibitem{HM85} M.~Hennessy and R.~Milner. Algebraic laws for nondeterminism and concurrency.
+\emph{Journal of the ACM} 32(1):137--161, 1985.
+
+\bibitem{LS91} K.~G.~Larsen and A.~Skou. Bisimulation through probabilistic testing.
+\emph{Information and Computation} 94(1):1--28, 1991.
+
+\bibitem{DEP02} J.~Desharnais, A.~Edalat and P.~Panangaden. Bisimulation for labelled Markov
+processes. \emph{Information and Computation} 179(2):163--193, 2002.
+
+\bibitem{Fine72} K.~Fine. In so many possible worlds. \emph{Notre Dame Journal of Formal Logic}
+13(4):516--520, 1972.
+
+\bibitem{Rutten00} J.~J.~M.~M.~Rutten. Universal coalgebra: a theory of systems. \emph{Theoretical
+Computer Science} 249(1):3--80, 2000.
+
+\bibitem{GummSchroeder01} H.~P.~Gumm and T.~Schr\"oder. Monoid-labeled transition systems.
+\emph{Electronic Notes in Theoretical Computer Science} 44(1):185--204, 2001.
+
+\bibitem{Pattinson04} D.~Pattinson. Expressive logics for coalgebras via terminal sequence induction.
+\emph{Notre Dame Journal of Formal Logic} 45(1):19--33, 2004.
+
+\bibitem{Schroeder08} L.~Schr\"oder. Expressivity of coalgebraic modal logic: the limits and beyond.
+\emph{Theoretical Computer Science} 390(2--3):230--247, 2008.
+
+\bibitem{LM00} J.~J.~Leifer and R.~Milner. Deriving bisimulation congruences for reactive systems. In
+\emph{CONCUR 2000}, Lecture Notes in Computer Science 1877, pp.~243--258. Springer, 2000.
+
+\bibitem{CC03} L.~Caires and L.~Cardelli. A spatial logic for concurrency (part I). \emph{Information
+and Computation} 186(2):194--235, 2003.
+
+\bibitem{MR05a} L.~G.~Meredith and M.~Radestock. A reflective higher-order calculus. \emph{Electronic
+Notes in Theoretical Computer Science} 141(5):49--67, 2005.
+
+\bibitem{MR05b} L.~G.~Meredith and M.~Radestock. Namespace logic: a logic for a reflective
+higher-order calculus. In \emph{Trustworthy Global Computing (TGC 2005)}, Lecture Notes in Computer
+Science 3705, pp.~353--369. Springer, 2005.
+
+\end{thebibliography}
+
+\end{document}
