@@ -1,0 +1,200 @@
+%======================================================================
+\section{Graded where clauses}\label{sec:graded}
+
+\subsection{Grading is for simulation; execution is by support (\dec{19})}
+
+A graded \kw{where} clause has a value in a commutative semiring, the
+resolution algebra, and is evaluated once per candidate match. What that
+value is \emph{for} depends on who is reading the program.
+
+\begin{description}
+\item[The simulator] reads the value as a weight. In the specification of
+weighted operational theories in the \kw{fuzzyware} directory, a match that
+produces bindings $b$ generates its communication rewrite with weight $g(b)$,
+where $g$ is the expression after \kw{where}; outgoing weights are
+normalised to give a stochastic transition system, under a summability
+condition that is global and is imposed on models and not on rules. With
+complex weights the same construction gives the amplitude operator and its
+dilation. This is a semantics of populations and ensembles, computed offline.
+\item[The machine] executes. A candidate fires or it does not. Boolean
+filtering is the special case of weighting in which false is $0$ and true is
+$1$, and in the other direction an executing reader sees of a weight only
+whether it vanishes: a candidate is enabled exactly when its clause is not
+the zero of the algebra.
+\end{description}
+
+Non-Boolean grading is therefore not executed. An image has no resolution
+algebra, no weights and no weighted choice. Every clause in it is crisp, and
+the crisp clause that stands for a graded one is its \emph{support}. The
+developer document says as much in a remark that draft 0.2 of this note read
+past: the simulator is not the interpreter.
+
+Three things follow at once.
+\begin{itemize}
+\item The compiler asks nothing of the machine for grading. The grade
+representations of \hw~\S5.5, the weighted choice of \hw~\S6.9 and stage~5
+are not used by any image this compiler produces.
+\item A race on the machine is resolved as draft 0.6 resolves every race: by
+the arbiter, one candidate at a time, with possibilistic fairness
+(\hdec{14}, \dec{21}). How often each outcome occurs on hardware means
+nothing.
+\item No lowering has to preserve weights, because no weight reaches a
+lowering. The simulator reads the program before it is lowered
+(Section~\ref{sec:simcore}).
+\end{itemize}
+
+\subsection{Formulae and scalars (\dec{23})}
+
+To find the support of a clause the compiler must know which of its operators
+are the algebra's and which are arithmetic. The listings in the notes write
+both the same way: \kw{where s * n / (n + k)},
+\kw{where Chi(spec) * Pow(n, s)}, \kw{where g}. The compiler reads a clause
+from its root.
+\begin{itemize}
+\item A \kw{*} or \kw{+} reached from the root through \kw{*} and \kw{+} only
+is the algebra's product $\tensorv$ or sum $\sumv$.
+\item Below that layer, a truth-valued expression is a crisp condition and
+stands for its indicator; a numeric expression is a \emph{scalar} and stands
+for a value of the algebra.
+\item Inside a scalar every operator is arithmetic.
+\end{itemize}
+So \kw{s * n / (n + k)} is one scalar, because its root is a division, and
+\kw{Chi(spec) * Pow(n, s)} is the product of an indicator and a scalar. The
+algebra is declared once for the program, because the support depends on it:
+on what its zero is, and on whether a sum of nonzero values can be zero. The
+declaration is read by the compiler and by the simulator, and leaves no trace
+in the image. The reading rule is a proposal, and Section~\ref{sec:open}
+asks about it.
+
+\subsection{Support (\dec{20}, \dec{22})}
+
+The support $\sigma(\psi)$ of a clause is a crisp condition, computed by
+pass F6 and compiled as any crisp clause is
+(Section~\ref{sec:conditions}).
+\[
+\begin{array}{rcl}
+\sigma(\crisp{C}) &=& C\\
+\sigma(\psi \tensorv \psi') &=& \sigma(\psi) \band \sigma(\psi')\\
+\sigma(\psi \sumv \psi') &=& \sigma(\psi) \bor \sigma(\psi')\\
+\sigma(g) &=& \mathsf{nz}(g)
+\end{array}
+\]
+The second line holds in every algebra of the notes: none has zero divisors.
+The third holds when a sum of nonzero values is never zero, which is true of
+the non-negative reals, the PLN power, Viterbi and the tropical algebra, and
+false of the complex numbers.
+
+$\mathsf{nz}(g)$ is the condition that the scalar $g$ is not the algebra's
+zero. It is computed on the structure of $g$, over the reals and not in
+machine arithmetic:
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Scalar & $\mathsf{nz}$, where the zero is the number $0$\\
+\midrule
+a literal & \tru\ or \fls\\
+a variable $\drp{v}$ & the comparison $\drp{v} \mathrel{\kw{!=}} 0$\\
+$g \cdot g'$ & $\mathsf{nz}(g) \band \mathsf{nz}(g')$\\
+$g / g'$ & $\mathsf{nz}(g) \band \mathsf{nz}(g')$\\
+$g + g'$, both known non-negative & $\mathsf{nz}(g) \bor \mathsf{nz}(g')$\\
+$g + g'$ otherwise, $g - g'$ & the comparison of $g + g'$ with $0$, or of
+  $g$ with $g'$; addition and subtraction are exact\\
+anything else & the comparison $g \mathrel{\kw{!=}} 0$, evaluated by the
+  machine\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+\begin{itemize}
+\item \textbf{Why on the structure.} A product of two small fixed-point
+numbers truncates to zero on the machine and is not zero in the simulator.
+Decomposing the product asks the machine only whether each factor is zero,
+which it answers exactly. The forager's clause \kw{s * n / (n + k)} has the
+support $\drp{s} \mathrel{\kw{!=}} 0 \band \drp{n} \mathrel{\kw{!=}} 0 \band
+\drp{n} + k \mathrel{\kw{!=}} 0$: three comparisons and one addition, no
+multiplication and no division.
+\item \textbf{The last row} is the only place where the machine's arithmetic
+could disagree with the simulator's about a zero. The compiler reports each
+use of it (\diag{W-SUPPORT-EVAL}).
+\item \textbf{A quotient with a zero divisor} has no result. The clause then
+does not hold (\hdec{38}), which the table's row for a quotient already
+says.
+\item \textbf{The tropical algebra} has $\infty$ for its zero and addition
+for its product. A finite cost is never the zero, so
+$\mathsf{nz}$ of a scalar is \tru\ unless the scalar is the literal for
+$\infty$, and the support of a tropical clause is its crisp part.
+\item \textbf{Sorts.} The comparisons are over the sort of the data, and
+\hdec{39} applies: both sides of a comparison have one sort and format.
+\end{itemize}
+
+\noindent
+Refused, because the support is not determined by the parts:
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Diagnostic & Refused\\
+\midrule
+\diag{E-SUPPORT-CANCEL} & A sum, of formulae or inside a scalar, under an
+  algebra in which nonzero values can sum to zero. Whether such a clause
+  vanishes is a fact about its value and not about its shape. A complex
+  clause without a sum is accepted.\\
+\diag{E-GRADE-MODAL} & The graded modality and fixed points. Their value is a
+  sum over successors, and their support is a question about reachability
+  that the matcher cannot explore.\\
+\diag{E-GRADE-MATCH} & A graded guard on a \kw{match} case. Cases are tried
+  in order; there is nothing to weigh.\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+A program with a refused clause can still be simulated. It cannot be
+executed.
+
+\begin{obligation}[Support]\label{co:cons}
+The image of a program is weakly bisimilar, under the observation of
+Section~\ref{sec:verification}, to the program with every clause $\psi$
+replaced by $\sigma(\psi)$. For a candidate whose scalars are computed
+without the last row of the table, $\sigma(\psi)$ holds exactly when the
+value of $\psi$, computed over the reals, is not zero. A program all of whose
+clauses are crisp compiles to the same image whatever algebra is declared.
+\end{obligation}
+
+\subsection{The simulator's copy}\label{sec:simcore}
+
+The same text is to serve both readers, and the compiler is where they part.
+\begin{itemize}
+\item After pass F5 the program is core \flang{}: desugared, sorted, with
+every clause still graded. The compiler writes this form out as the
+\emph{core interchange file}. It is the simulator's input.
+\item Passes F6 to F8 then take supports and lower. Nothing after F5 is seen
+by the simulator.
+\end{itemize}
+The split is at F5 and not later for a reason. Lowering introduces
+communications on administrative channels: decisions, minting, forwarding of
+results. In a semantics that normalises the outgoing weights of a process,
+each of those would be a rewrite with a weight, competing with the
+program's own. The simulator must not see them. It also means the simulator
+is unaffected by which requests the machine has, by placement, and by the
+profile.
+
+What the two runs have in common is the support: every transition the
+simulator gives nonzero weight is one the machine can take, and conversely,
+except where the algebra has cancellation, which is refused above. What they
+do not have in common is frequency.
+
+\subsection{What this removes}
+
+Earlier drafts treated grading as something the machine would execute, and
+several restrictions followed from that. They are withdrawn.
+\begin{itemize}
+\item There are no graded images. The peek fallback is limited only by
+persistent sends; \kw{select} is always compiled with a lock; a distributed
+join is available to every program.
+\item An arithmetic pattern with free values is allowed under any algebra.
+\item The weight program, the selection obligation and the obligation that
+lowering preserve races are gone, and with them the request \xr{7}.
+\item The Viterbi restriction is gone: no logarithm is taken, because no
+weight is represented.
+\end{itemize}

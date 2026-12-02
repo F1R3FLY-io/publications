@@ -1,0 +1,387 @@
+%======================================================================
+\section{The cost-accounted surface}\label{sec:cost}
+
+Cost accounting adds two forms to \flang{}, a token $s \mathbin{::} ()$ and a
+signed term \kw{\{\% P \%\}[s]}, and both are defined by a lowering to the
+language itself. The hardware specification puts native metering out of
+scope and names it as a later attachment, a debit at the commit. The compiler
+therefore has three modes (\dec{24}).
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Mode & Meaning\\
+\midrule
+\kw{gates} & The transpiler's lowering, below. The default. Needs nothing of
+  the hardware beyond the kernel.\\
+\kw{erase} & A signed term is its body and a token is \nil. For bring-up
+  only: the image computes what the program computes and charges nothing.\\
+\kw{native} & Reserved for the machine's own debit at the commit. Refused
+  until the hardware specifies it.\\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+In \kw{gates} mode, with $\Sigma_s$ the signature channel of $s$:
+\[
+\begin{array}{rcl}
+\sem{s \mathbin{::} ()} &=& \snd{\Sigma_s}{\nil}\\
+\sem{s \mathbin{::} t} &=& \snd{\Sigma_s}{\sem{t}}\\
+\sem{\kw{\{\%}\ P\ \kw{\%\}[}s\kw{]}} &=& \for{u}{\Sigma_s}{(\,\drp{u} \cpar \sem{P}\,)}
+\end{array}
+\]
+A gate takes one token, releases what the token carried, which is the rest of
+the stack, and runs its body. A gate with no token waits, and that is the
+metering. $\Sigma_s$ is a symbol for a ground signature; for a section
+$\#P$ it is a name derived from $\sem{P}$ under a reserved sort. Compound
+signatures and per-clause signed binds are compositions of gates and follow
+the transpiler.
+
+Three things should be known about this mode.
+\begin{itemize}
+\item \textbf{It is the transpiler's meaning, not the node's.} The node's
+native integration recognises signed terms, lowers their bodies ordinarily,
+and meters at the reducer; an unfunded deploy is refused at admission and
+nothing waits in mid-program. A gated image waits. A program written to the
+transpiler's account runs as documented; one that relies on admission does
+not.
+\item \textbf{It needs stage~2.} Releasing a stack is a drop of quoted code.
+\item \textbf{Signature channels are hot.} Every gate of one signature is in
+one tile, and a tile commits once per cycle. Placement puts signature
+channels apart (Section~\ref{sec:placement}).
+\end{itemize}
+
+\begin{obligation}[The bill]\label{co:bill}
+In \kw{gates} mode, the commits on signature channels in a run correspond one
+to one with the activations of signed terms in the corresponding source run.
+In \kw{erase} mode the image is weakly bisimilar to the erasure of the
+source.
+\end{obligation}
+
+%======================================================================
+\section{The foreach comprehension}\label{sec:foreach}
+
+\kw{foreach} is specified by a translation into the core, and its note is
+explicit that the translation is the specification and not necessarily the
+strategy. On this machine it is both (\dec{25}). For a single group over
+source $m$ of measure $n$, with $\mathit{src}$, $\mathit{acc}$ and
+$\mathit{ans}$ administrative:
+\begin{itemize}
+\item the elements of $m$ are sent on $\mathit{src}$;
+\item a receive on $\mathit{src}$ matches each element against the pattern
+and guard in a \kw{match} with a catch-all, and sends on $\mathit{ans}$ the
+body's normal form, or the aggregator's unit;
+\item a fold joins $\mathit{acc}$ with $\mathit{ans}$, combines, and counts;
+at $n$ it sends the result on the \kw{yield} channel, once.
+\end{itemize}
+Every construct in that translation has a lowering above. What is particular
+to the machine:
+
+\begin{description}
+\item[The fold's join] is on two administrative channels that have no other
+receiver and no clause between them. It is compiled by sequential
+acquisition, exactly, and needs no \xr{3}.
+\item[No residue.] The reference translation uses persistent receives on
+$\mathit{src}$ and for the fold, which would remain after the result is
+published. The compiler issues one linear receive per element as it spills
+the source, and re-arms the fold explicitly until the count is reached.
+\item[Spilling the source.] A list is walked with a head-and-tail pattern. A set or a map cannot be taken apart by a pattern
+(\hw~\S5.7), and the kernel has no operation that yields an element. The
+compiler converts them to lists first, which needs the conversion of \xr{6}.
+Without it only lists are sources.
+\item[Lookahead.] The body must contribute its normal form, computed in
+isolation. Two classes of body are accepted. A data expression is evaluated
+by instantiation, which is already normalisation. A body with no receive has
+no internal redex once its expressions are evaluated, so it is its own normal
+form and is quoted as it stands. A body that computes by communication, the
+System~F and proof-expression fragments of the note, needs the translation
+those fragments define, compiled onto administrative channels that end in a
+send on $\mathit{ans}$; that is staged with the fragments themselves
+(\diag{E-FOREACH-BODY}).
+\item[Aggregators.] The default, parallel composition, is the kernel's own.
+Sums and products over \kw{Int} and \kw{Fix} are recognised by the origin of
+their theory instance and compiled to the arithmetic operation. An aggregator
+defined by a theory's rewrites waits for rewrites
+(Section~\ref{sec:ddl}).
+\item[Clauses] are crisp. The note defers graded clauses in \kw{foreach}, and
+so does the compiler.
+\item[Gates.] In \kw{gates} mode the outer gate takes one token per element.
+The atomic form, a join on the signature channel with $n$ binds, is available
+only for $n \le J$; beyond that the tokens are taken in turn and the
+comprehension is not all-or-nothing on its outer lane
+(\diag{W-FOREACH-GATE}).
+\end{description}
+
+\begin{obligation}[Synchrony]\label{co:foreach}
+For a \kw{foreach} with accepted guards and bodies, the image is weakly
+bisimilar to the single send of its result.
+\end{obligation}
+
+%======================================================================
+\section{The data definition sublanguage}\label{sec:ddl}
+
+\subsection{What a theory does in a program}
+
+Theories are elaborated at compile time, by the existing elaborator, to
+presentations: categories, constructors with their argument sorts, equations
+and rewrites, each element carrying its origin. Imports are resolved by the
+toolchain; nothing is fetched at run time. A program then uses a theory in
+five ways, and the compiler's answer differs for each.
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+Use & Compiled as & Profile\\
+\midrule
+terms on channels & data, by the table below & H5\\
+patterns over terms & kernel patterns on the representation & H5\\
+conditions from the generated logic & clause atoms, structural fragment
+  (\dec{27}) & H5\\
+stepping a term by the theory's rewrites & a generated service; staged &
+  later\\
+monads and aggregators for \kw{foreach} & Section~\ref{sec:foreach} & H5\\
+\bottomrule
+\end{tabularx}
+
+\subsection{Representation (\dec{26})}
+
+\hw~\S5.3 gives the rule: a declared type is builtin only if its equations
+have a cheap normal form; otherwise its terms are heap nodes and its rewrites
+are processes. The compiler sorts each theory instance into classes.
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+Class & Condition & Representation\\
+\midrule
+free & constructors over categories only; no binder arguments; no equations &
+  a tagged tuple: the constructor's tag, then the arguments\\
+collections & arguments of sort \kw{List}, \kw{Set} or \kw{HashBag} over a
+  category & a list, a set, or a map from element to count\\
+structural & equations that say a constructor is associative, commutative,
+  has a unit, or is idempotent, where the constructor's argument is a bag or
+  a set, as \kw{PPar} is & the collection, whose normal form already
+  satisfies them\\
+the rho theory & the instance that presents the calculus itself, recognised
+  by origin & kernel processes; the embedding is the identity\\
+oriented & other equations & refused (\diag{E-DDL-EQN}); staged as
+  normalising constructors\\
+binders & an argument of the form \kw{\textasciicircum x.p} & refused
+  (\diag{E-DDL-BINDER})\\
+\bottomrule
+\end{tabularx}
+
+\begin{itemize}
+\item \textbf{The tag is the origin.} A constructor's tag is derived from its
+origin token, not its label. A \kw{Replacements} block renames a constructor
+and keeps its origin, so a term built under one spelling matches a pattern
+written under the other, and two theories joined over a shared ancestor agree
+on the representation of everything they share. This is the elaborator's
+notion of identity carried into the image.
+\item \textbf{Matching modulo equations} is, on this machine, matching of
+normal forms. For the free and structural classes every term is its own
+normal form or is normalised by a collection constructor, so nothing more is
+needed. Bags and sets cannot be taken apart by patterns, so a pattern with a
+remainder over one, the \kw{...rest} of the communication rule, is refused
+with the other set patterns.
+\item \textbf{Binders} wait on the hardware specification's open question
+about matching under a binder. The two candidate readings there are the two
+candidate representations here.
+\item \textbf{Oriented equations} have a known route: each constructor that
+has equations is built by a call to a generated contract that returns the
+normal form. It turns construction into communication, and it is correct only
+if the orientation terminates and is confluent, which the compiler would have
+to be told or would have to check. It is not in this draft.
+\item \textbf{Rewrites} likewise: a rule becomes a persistent receive on a
+service channel whose pattern is the rule's left-hand side, and a congruence
+premise becomes a recursive request. Rules over bags need the bag walked.
+This is a generated interpreter, and it belongs with service units in the
+namespace map.
+\end{itemize}
+
+\subsection{The generated logic (\dec{27})}
+
+A \kw{where} condition may be a formula of the logic generated from the
+theory that types the channel. Its three components fare differently.
+
+\begin{description}
+\item[Structural.] One connective per constructor, the name predicate, and
+the Boolean connectives. A structural formula is a pattern with conditions on
+its parts, and compiles to a \kw{matches} atom (\xr{4}) whose pattern is the
+formula's shape and whose inner clause is the conjunction of the conditions
+on the parts. The developer document's observation that a name-level
+predicate at modal depth zero was the best purchase on the forager's ladder
+is about this fragment, and it is the fragment the machine evaluates in the
+matcher at no communication cost.
+\item[Separating conjunction] over parallel composition asks for a partition
+of a bag. It is refused (\diag{E-LOGIC-SEP}) unless one side is closed.
+\item[Behavioural.] A modality asks whether a step exists after which a
+formula holds. The guard can read a term; it cannot drive it. Modal formulae
+and fixed points are refused (\diag{E-LOGIC-MODAL}).
+\item[The collection dial] is at sets. Linear and coalition readings change
+what a witness is, and are not compiled.
+\end{description}
+A named ground formula of a theory, such as the forager's \kw{Chi}, is
+expanded at compile time.
+
+%======================================================================
+\section{Sorts and static analyses}\label{sec:sorts}
+
+\subsection{The sort checker (\dec{28})}
+
+\hdec{4} gives the machine no sort check and \hdec{10} trusts the compiler
+for one. \hw~\S3.2 treats the checker as a black box that takes a closed
+process and returns a sort for every pattern variable such that reduction
+preserves well-sortedness. This is the box.
+
+\begin{itemize}
+\item \textbf{Sorts.} \kw{Bool}, \kw{Int}, \kw{Fix} with a format, \kw{Bytes},
+\kw{String}, \kw{Uri}, the fresh-name sort, tuples and argument tuples of
+sorts, lists, sets and maps of sorts, the categories of elaborated theories,
+and \kw{Proc}, which every sort is included in.
+\item \textbf{Names.} A name has the sort of the process it quotes and a
+\emph{carried sort}: the sort of what is sent on it. Carried sorts are
+inferred by unification, as in the simple sorting of the pi-calculus, with
+recursive sorts allowed, so that a channel may carry a channel of its own
+sort.
+\item \textbf{Constraints.} A send constrains its channel's carried sort by
+its payload; a receive gives its pattern variables sorts from the carried
+sort; an operator constrains its operands; a literal takes the sort its
+context requires and defaults to \kw{Int}.
+\item \textbf{Computed channels.} A channel written as a quoted process with
+a drop in it may be equal, at run time, to another written differently. All
+such channels share one carried sort.
+\item \textbf{Refinement.} A sort test in a clause gives its variable that
+sort in the clause's other conjuncts and in the body. This is how a program
+receives on a channel of carried sort \kw{Proc} and still computes.
+\item \textbf{Refusal.} An operand whose sort is not determined is an error
+(\diag{E-SORT}). Rholang would fail at run time; the machine would not fail
+reliably at all, since \kw{FAULT\_SORT} is a debugging aid (\hdec{10}).
+\end{itemize}
+The spatial-behavioural type system \hdec{4} names is larger than this.
+Simple sorting is the part of it the first compiler needs, and its judgements
+are ones the larger system would also make.
+
+\begin{obligation}[Sort safety]\label{co:sort}
+The kernel term the front half emits is well sorted in the sense of
+\hw~\S3.2, with the sorts the front half records. \kw{FAULT\_SORT} is then
+unreachable (\hw~\S9).
+\end{obligation}
+
+\subsection{Bounds (\dec{29})}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Parameter & Stage~1 & Check\\
+\midrule
+$K$ & 6 & support of open Boolean code; mask variables and atoms of a
+  clause. Static.\\
+$U$ & 2 & unknowns in an arithmetic leaf. Static.\\
+$E$ & 16 & variables in scope at a receive, counting those the lowering
+  adds. Static; repaired by closure conversion.\\
+$D$ & 16 & depth of a body, as the exploder's and the instantiator's stacks
+  see it. Static.\\
+$L$ & 256 & length of a literal collection or string. Static for literals;
+  growth at run time is reported as possible (\diag{W-BOUND-L}).\\
+$N_S$, $N_R$ & 32, 32 & initial entries per tile, after placement. Static.
+  Entries at run time cannot be bounded in general; the compiler reports the
+  number of send and receive sites whose channels each tile owns.\\
+$A$ & 16, later & size of the static segment against the heap. Static.\\
+$P$ & 4 & distinct port symbols. Static.\\
+$J$ & 4 & binds in a join. Static. A new parameter.\\
+\bottomrule
+\end{tabularx}
+
+\paragraph{Closure conversion.} The machine's environment is indexed by
+de~Bruijn position through every enclosing binder, so a deeply nested body
+carries every variable of every enclosing pattern, used or not, and lowering
+adds variables of its own. Where a body would exceed $E$, pass F8 lifts it:
+with $\vec{a}$ the variables the body actually uses and $k$ an administrative
+symbol,
+\[
+\begin{array}{ll}
+\text{in place of the body } B: & \snd{k}{\tup{\drp{a_1},\dots,\drp{a_j}}_{\mathsf{a}}}\\[2pt]
+\text{added at the top level:} & \forp{\quo{\tup{a_1,\dots,a_j}_{\mathsf{a}}}}{k}{B}
+\end{array}
+\]
+The lifted body starts again with $j$ variables in scope. It costs one
+communication per activation, on a channel that is a single tile's, and the
+compiler reports each lift (\diag{W-ENV-LIFT}). If $j$ itself exceeds $E$ the
+program is refused (\diag{E-ENV}).
+
+\subsection{Other analyses}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+Analysis & Decides & Section\\
+\midrule
+static or dynamic \kw{new} & symbol or mint & \ref{sec:new}\\
+homes and confinement & whether a join is local, bounded or open; placement
+  constraints & \ref{sec:joins}\\
+confinement & whether a channel is fresh and never leaves subject position;
+  used by arity, joins and the contention report & \ref{sec:cfl}\\
+partiality & whether an operation is shown to have a result &
+  \ref{sec:conditions}\\
+persistence & whether a persistent send can meet a persistent receive &
+  \ref{sec:joins}\\
+\bottomrule
+\end{tabularx}
+
+%======================================================================
+\section{Namespaces and placement}\label{sec:placement}
+
+The hardware specification gives the compiler three duties for the array:
+compile the namespace map and check it is a partition, assign numerals to
+symbols, and distribute the static segment and the initial tables
+(\hw~\S8). It leaves open how the map and the numbering are chosen. For a
+compiled \flang{} program the compiler chooses both (\dec{30}).
+
+\subsection{The map}
+
+Every name the program can use falls into one of six kinds, and the map is a
+partition by kind.
+\begin{description}
+\item[Symbols.] With \xr{1}, a symbol is a fresh leaf minted at compile time:
+the compiler chooses its tile field and its serial, and the leaf's class is
+its tile. Without \xr{1}, a symbol is a numeral and the default map of
+\hw~\S6.2 sends the numeral $k$ to tile $k \bmod T$; the compiler chooses
+$k$.
+\item[Fresh names] minted at run time are owned by the tile that minted them.
+\item[Derived names.] A name that quotes a send on a fresh name, which the
+encoding of decisions uses, is owned with the fresh name: the class tables
+give such a send the class of its channel.
+\item[Port and service symbols] are owned by their port or service unit.
+\item[Data-named channels,] such as a channel named by a string, are spread
+by a residue of their content (\hdec{31}).
+\item[Every other name,] a quotation of an arbitrary process, goes to one
+designated tile. A program that names many channels this way concentrates its
+traffic there, and the compiler says so (\diag{W-SKEW}).
+\end{description}
+The map is a partition by construction, and the back half checks it as
+\hw~\S6.2 requires.
+
+\subsection{Placement}
+
+\begin{itemize}
+\item \textbf{The graph.} One vertex per symbol. An edge from $s$ to $t$ for
+each send or receive on $t$ that occurs in the body of a receive on $s$: when
+that body runs, in the tile of $s$, the component travels to the tile of $t$.
+Fresh names bound in the body add to the load of $s$ and need no edge.
+\item \textbf{Constraints.} Symbols equated for a local join share a tile.
+Where the load limits forbid that, placement says so, the join is reported
+bounded and becomes a distributed join, and the tiles it involves are put
+near each other. Port and service symbols are fixed. The initial
+entries of a tile must fit its tables.
+\item \textbf{Objective.} Total edge weight times mesh distance, kept low,
+with the number of sites per tile kept even. Signature channels are kept
+apart from each other.
+\item \textbf{Method.} Any deterministic heuristic, seeded from the digest of
+the interchange file. The method is not specified, because it is not a
+matter of correctness: the placement-independence obligation of \hw~\S9 says
+the reachable processes do not depend on it. A poor placement is a slow
+image, not a wrong one.
+\end{itemize}
+A placement can be supplied instead, as a file mapping symbols to tiles; the
+compiler checks it against the constraints.
