@@ -1,6 +1,6 @@
 # Breath and Consent
 
-*On why an animal has two intakes, what a parliament and a lung have in common, and what a program would have to breathe.*
+*On why an animal has two intakes, what a parliament and a lung have in common, and what a swarm of artificial agents would have to breathe.*
 
 ---
 
@@ -112,16 +112,6 @@ i think the frame reaches further than cancer. In autoimmune disease, immune cel
 
 i need to be careful about what is being claimed. These are well-known facts arranged under a new description, and the arrangement is mine. Biologists have their own accounts of each, and at least one of them, that tumour fermentation serves to supply building materials for new cells, is not displaced by anything here. The description suggests experiments. It supports no claim about diagnosis or treatment, and should not be read as one.
 
-## What a program would breathe
-
-Return to the mortal computation, the program that pays a token per step. In the light of all this it is a fermenter. It lives on stock alone and answers to nobody, and a population of such programs can form a lasting individual only so long as none of its members forages too well.
-
-The question for anyone building communities of programs, or of artificial agents, is what the second token should be, and what would lead a member to accept it. It has to be a ration: issued per member at a fixed rate by something the member does not control, impossible to store, impossible to hand over, and required at the moment of spending. There are several candidates. A scheduler can issue each registered process a number of steps per tick, with no carry-over. A blockchain's block has room for so many transactions and unused room is gone. A step can require a fresh signature from a quorum of validators. The technical note works the first of these through in f1r3lang, the language we build, where it comes down to a single change: every step passes two gates, one fed from a stack the program owns, and one fed from a stack that someone else refills and that is renamed at every tick.
-
-One candidate is already in service. A language model offered over the internet runs against a credit balance, which is a stock. It is also subject to a rate limit: so many requests per minute, unused requests forfeit, not transferable, tied to an account. It eats and it breathes, and different departments look after the two. This piece was drafted in conversation with such a model.
-
-The same lens can be turned on systems that issue voting power in proportion to wealth, as proof-of-stake networks do. The lens passes no verdict on them. It says which two questions to ask: what the loop through that conversion returns, and whether anything at all is still rationed from outside.
-
 ## Second bodies
 
 The first thing to do with an idea like this is to throw cases at it. Here are the ones i have thrown so far, and what they did.
@@ -138,18 +128,66 @@ What these cases suggest is that there are two compacts where i had been speakin
 
 One case may not fit at all. The naked mole-rat lives in colonies with a queen and workers, its members can survive eighteen minutes with no oxygen by running on fructose, and it almost never gets cancer. On a careless reading of this post that combination should not exist. i do not know what its ration is, and i would like to.
 
+## Things that move
+
+Ben Goertzel put the sea cucumber to me as an objection. Here, he said, is an animal in which breathing and eating are not separated.
+
+He is right about the animal. A sea cucumber breathes through its rear. It pumps seawater in and out of a pair of branching sacs that open off the far end of its gut, and those same sacs turn out to absorb food from the water, so that its anus serves as a second mouth. When threatened it can throw its gut out of its body, sometimes with part of its breathing apparatus, and grow replacements over a few weeks.
+
+What the animal shows is that the pipes are negotiable. Evolution has joined them, separated them, and in this case moved the breathing to the other end of the tube. The two substances are untouched by any of it. A sea cucumber's cells hold food as a stock, receive oxygen as a ration, and need the second to spend the first at full value, exactly as ours do. Paying taxes and voting at the same town hall does not make money and votes the same thing. If anything in this post reads as though the plumbing were the point, the sea cucumber is the correction.
+
+The objection has stronger versions, though. Yeast lives by fermentation and thrives. Every green cell of a plant makes its own oxygen. Both hold together well enough without the compact i have described. So the claim needs a condition i had not stated, and i think it is this one: it is a claim about collectives that move on their own.
+
+There are reasons for the condition beyond convenience. A body that stays put can live on stock and patience, while a body that moves needs effort now, in bursts, and that is where the ration binds. A member that can move can also go to the food, which is what makes a defector dangerous; a plant's cells are walled in place, and a growth that goes wrong in a plant stays where it began.
+
+The third reason repaid the trouble. A body that moves has to go one way. Where to go is a single decision that binds every member, and no member can make it alone. Earlier drafts of this argument had a hole in them: a polity has a ballot, where votes are added up into a decision, and i could not find the body's. Movement is the ballot. If every member's effort in a given moment is capped by its ration, then an act that takes more effort than one member can supply needs a quorum, and the quorum is counted in members, not in wealth. The ration that began as a permit for private spending is also a vote. A swarm of bees choosing a new home by quorum is the same arrangement, one level up.
+
+The condition must not be allowed to remove everything awkward. *Volvox* is a swimming ball of a few thousand algal cells, some of them reproductive and most not, and it makes its own oxygen. It is the hardest case left. But its cells steer toward light with no known communication among them; each responds to what it sees, and the shape of the ball does the rest. It may be a commons that swims, with no decision being taken at all. And there is a tiny parasite of salmon, an animal, that has lost the ability to use oxygen entirely. Whether it moves on its own account i have not established.
+
+## What a program would breathe
+
+Return to the mortal computation, the program that pays a token per step. In the light of all this it is a fermenter. It lives on stock alone and answers to nobody, and a population of such programs can form a lasting individual only so long as none of its members forages too well.
+
+The question for anyone building communities of programs, or of artificial agents, is what the second token should be, and what would lead a member to accept it. It has to be a ration: issued per member at a fixed rate by something the member does not control, impossible to store, impossible to hand over, and required at the moment of spending. There are several candidates. A scheduler can issue each registered process a number of steps per tick, with no carry-over. A blockchain's block has room for so many transactions and unused room is gone. A step can require a fresh signature from a quorum of validators. The technical note works the first of these through in f1r3lang, the language we build, where it comes down to a single change: every step passes two gates, one fed from a stack the program owns, and one fed from a stack that someone else refills and that is renamed at every tick.
+
+One candidate is already in service, after a fashion. A language model offered over the internet runs against a credit balance, which is a stock. It is also subject to a rate limit: so many requests per minute, unused requests forfeit, not transferable, tied to an account. At the boundary of the company that runs it, it eats and it breathes, and different departments look after the two. This piece was drafted in conversation with such a model.
+
+The same lens can be turned on systems that issue voting power in proportion to wealth, as proof-of-stake networks do. The lens passes no verdict on them. It says which two questions to ask: what the loop through that conversion returns, and whether anything at all is still rationed from outside.
+
+## A swarm that breathes
+
+The practical aim of all this is to find out whether these principles offer a way to coordinate swarms of artificial agents.
+
+Agents as they are run today are token-limited. Each has a budget and stops when it is spent. That makes them mortal computations of the one-token kind. They can starve. They cannot suffocate. A budget limits how much an agent does in total and says nothing about how fast, so a well-funded agent acts as quickly as it likes. A budget can be spent on launching more agents. And the better funded an agent is, the longer it runs before anything inside the system stops it.
+
+The rate limit i mentioned does not change this. It is issued to an account, and a whole swarm running under one account shares it as a commons. Nothing is issued to each member. The swarm breathes at the company's boundary and not at its own.
+
+The nearest thing to breath in current practice is human approval. When an agent stops and asks permission before acting, that is a countersignature from across a boundary, given at the moment of acting, which cannot be saved up. The votes-and-money note predicts what becomes of it. A consent that has to be obtained afresh every time gets replaced by a standing arrangement obtained once. Anyone who has gone from "ask me every time" to "always allow" has watched that happen. Human attention is too scarce to be the ration.
+
+So the proposal is a division of labour. People hold the roll: they decide who is a member and how large the ration is. The system the agents run on issues the ration, to each member, every tick, at machine speed. And agents are built so that nothing consequential can be done without it. Oversight then costs one decision each time membership changes, where it used to cost one per action.
+
+Several things follow from the bookkeeping. The swarm's total rate of action is capped by its headcount times the ration, however credit is distributed, which answers the agent that is very good at acquiring resources. An agent struck from the roll stops within one tick whatever its budget, without having to agree. An act of the whole swarm that costs more than one member's ration needs a quorum of members, so no single agent commits the swarm. And the framework says what cheating will look like: a standing line onto someone else's ration, such as a shared key or a helper launched to multiply an allowance. Those are structures in the swarm's code, and structures can be searched for.
+
+The second compact has its counterpart too. An agent that has signed it does not copy or alter itself; improvements pass through a line the system controls. And the hive's habit of handing over the nectar suggests agents that pass results and credit to a common store.
+
+The failures sort themselves by which side of the compact broke. A runaway agent is a member defecting. Monitors that attack healthy agents are the autoimmune case. A coordinator that starves its workers is the collective in default.
+
+There are places where the analogy has to be handled with care. Agents are not mortal by nature. Copies are cheap and an agent can be resumed, so dependence on the ration has to be enforced by the machinery, and an agent with a way round the gate has consented to nothing. Kinship runs backwards: agents built on the same model are clones, so they have no reason to compete on their own account, and conflict comes from their serving different masters. A swarm serving many masters is the slime mould's case, and needs what the slime mould needs, which is a way of telling whose agent this is. The ration governs only the actions that pass the gate. And it costs speed, by an amount nobody has measured.
+
+None of this has been built. The first experiment is small: three agents, two tokens, one roll, run against a control with budgets and no ration, to see whether a greedy agent is contained, how quickly a revoked one stops, and what the ration costs.
+
 ## What is owed
 
 The technical note is a position paper. It proves three small things that follow from definitions, restates six results from the votes-and-money note that have not yet been re-proved in the new setting, and makes one conjecture. Its model is a short paper of Samson Abramsky's from the 1990s that proved little and set a research programme going by saying clearly what a correspondence would have to look like.
 
-Its weaknesses are stated in it and are worth repeating. Evolution did not invent the firewall between food and oxygen; chemistry supplied it. What evolution can be credited with is bodies whose cells have given up the ability to live without the ration, and that surrender is the consent of the title. Whether "consent" and "will" survive as more than narrow technical terms is a fair question. The polity has a ballot, where votes are added up into a decision, and i have not found the body's ballot. A vote is one per citizen, and blood flow is anything but equal. And the central conjecture, that any lasting individual made of many members must ration something from outside each of them, may be false.
+Its weaknesses are stated in it and are worth repeating. Evolution did not invent the firewall between food and oxygen; chemistry supplied it. What evolution can be credited with is bodies whose cells have given up the ability to live without the ration, and that surrender is the consent of the title. Whether "consent" and "will" survive as more than narrow technical terms is a fair question. The body's ballot, if movement is it, exists only for bodies that move. A vote is one per citizen, and blood flow is anything but equal. And the central conjecture, that any lasting individual made of many members must ration something from outside each of them, may be false.
 
 A biologist could sink it. Find a body with real division of labour, built from cells that all live happily by fermentation, and the conjecture is finished. As far as i know there is none, but i have not searched the literature on animals of the oxygen-free sediments with the care the question deserves, and i would be glad to hear from someone who has.
 
-That, and the questions in the section above, are the invitation. Is consent one thing paid in several currencies, or two different compacts that bodies and hives both happen to need? Is there a sterile helper that could live perfectly well alone? What does a naked mole-rat breathe?
+That, and the questions in the section above, are the invitation. Is consent one thing paid in several currencies, or two different compacts that bodies and hives both happen to need? Is there a sterile helper that could live perfectly well alone? What does a naked mole-rat breathe? Does *Volvox* decide anything?
 
 What i am confident of is smaller. There are two clocks. One of them can be bought and the other cannot. A collective that wants to outlast the ambitions of its most successful member would do well to keep its hand on the second, and a member that wants what only a collective can do has reason to let it.
 
 ---
 
-*The technical note behind this piece, "Breath and Consent," is in the F1R3FLY-io publications repository with its definitions, the listing in f1r3lang, the predictions a biologist could refute, references for the slime moulds, bees, termites and mole-rats, and an account of where it is weakest. The note on votes and capital, and the two notes on why animals are tubes and how a colony feeds itself, are alongside it.*
+*The technical note behind this piece, "Breath and Consent," is in the F1R3FLY-io publications repository with its definitions, the listing in f1r3lang, the predictions a biologist could refute, references for the slime moulds, bees, termites, mole-rats and sea cucumbers, the argument about movement, the application to swarms of agents, and an account of where it is weakest. The note on votes and capital, and the two notes on why animals are tubes and how a colony feeds itself, are alongside it.*
