@@ -1,0 +1,541 @@
+\documentclass[10.5pt]{article}
+% Per-COMM cost and scaling -- research note -- F1R3FLY.io
+\usepackage[a4paper,margin=0pt]{geometry}
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage{unicode-math}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usetikzlibrary{arrows.meta}
+\usepackage{float}
+\tikzset{
+  ppsync/.style={draw=muted,line width=0.5pt,-{Latex[length=1.9mm,width=1.5mm]}},
+  ppasync/.style={draw=muted,line width=0.5pt,-{Straight Barb[length=1.5mm,width=1.9mm]}},
+  ppret/.style={draw=muted,line width=0.5pt,dashed,-{Straight Barb[length=1.5mm,width=1.9mm]}},
+  pphi/.style={draw=pphl,line width=1.0pt},
+  pplab/.style={font=\footnotesize,inner sep=1pt,text=ink},
+  pphead/.style={draw=muted,line width=0.4pt,fill=panel,rounded corners=2pt,minimum width=2.7cm,minimum height=0.95cm,align=center,font=\footnotesize,inner sep=2pt},
+}
+% lifeline positions
+\def\ppR{0}\def\ppS{3.15}\def\ppP{6.3}\def\ppC{9.45}\def\ppM{12.6}
+% \ppheads{fifth title}{fifth subtitle}{depth}
+\newcommand{\ppheads}[3]{%
+  \foreach \x/\t/\s in {\ppR/Reducer/{eval, dispatch},\ppS/Seal/{record, decode},\ppP/Space/{RSpace, matcher},\ppC/Cost/{manager, ledger},\ppM/#1/{#2}}{%
+    \node[pphead] at (\x,0.75) {{\spartan\bfseries \t}\\[-1pt]{\color{muted}\s}};
+    \draw[muted,line width=0.3pt,densely dotted] (\x,0.27) -- (\x,-#3);
+  }}
+% \ppmsg[extra]{style}{y}{from}{to}{label}
+\newcommand{\ppmsg}[6][]{%
+  \pgfmathsetmacro{\pplx}{#4 + ifthenelse(#5>#4,1.575,-1.575)}%
+  \draw[#2,#1] (#4,-#3) -- (#5,-#3);
+  \node[pplab,anchor=south] at (\pplx,-#3+0.03) {#6};}
+% \ppself[extra]{style}{y}{x}{dir}{anchor}{label}
+\newcommand{\ppself}[7][]{%
+  \draw[#2,#1] (#4,-#3) -- ++(#5*0.5,0) -- ++(0,-0.3) -- (#4,-#3-0.3);
+  \node[pplab,anchor=#6] at (#4+#5*0.6,-#3-0.15) {#7};}
+% \ppchoice{y}{x}{left label}{right label}
+\newcommand{\ppchoice}[4]{%
+  \draw[pphi] (#2,-#1) -- ++(-0.16,-0.2) -- ++(0,-0.75);
+  \draw[pphi] (#2,-#1) -- ++(0.16,-0.2) -- ++(0,-0.75);
+  \node[pplab,anchor=east] at (#2-0.28,-#1-0.6) {\textbf{#3}};
+  \node[pplab,anchor=west] at (#2+0.28,-#1-0.6) {\textbf{#4}};}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyvrb}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+
+% ---------------- brand ----------------
+\definecolor{brandyellow}{HTML}{F3D630}
+\definecolor{brandsky}{HTML}{3FA9F5}
+\definecolor{ink}{HTML}{000000}
+\definecolor{muted}{HTML}{3F3F3F}
+\definecolor{mutedondark}{HTML}{C5C5C5}
+\definecolor{panel}{HTML}{F4F4F4}
+\colorlet{pphl}{brandsky!78!black}
+
+\setmainfont{SourceSans3}[Path=fonts/, Extension=.otf,
+  UprightFont=*-Regular, BoldFont=*-Bold, ItalicFont=*-It, BoldItalicFont=*-BoldIt]
+\setsansfont{SourceSans3}[Path=fonts/, Extension=.otf,
+  UprightFont=*-Regular, BoldFont=*-Bold, ItalicFont=*-It, BoldItalicFont=*-BoldIt]
+\setmonofont{SourceCodePro}[Path=fonts/, Extension=.otf, UprightFont=*-Regular, BoldFont=*-Bold, Scale=0.86]
+\newfontfamily\spartan{LeagueSpartan}[Path=fonts/, Extension=.ttf,
+  UprightFont=*-Regular, BoldFont=*-Bold]
+\newfontfamily\spartanlight{LeagueSpartan-Light}[Path=fonts/, Extension=.ttf, WordSpace=2.2]
+\setmathfont{Latin Modern Math}
+\setmathfont{SourceSans3-Regular.otf}[Path=fonts/, range=up/{Latin,latin,num}]
+\setmathfont{SourceSans3-It.otf}[Path=fonts/, range=it/{Latin,latin}]
+
+\newcommand{\gradrule}[1][\linewidth]{%
+  \noindent\begin{tikzpicture}\shade[left color=brandyellow,right color=brandsky] (0,0) rectangle (#1,0.6pt);\end{tikzpicture}}
+\newcommand{\eyebrow}[1]{{\spartan\bfseries\addfontfeatures{LetterSpace=12}\MakeUppercase{#1}}}
+
+\newgeometry{left=2.4cm,right=2.4cm,top=2.6cm,bottom=2.4cm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\linespread{1.12}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\footnotesize\color{muted}\eyebrow{Memoizing seal attribution}}
+\fancyhead[R]{\footnotesize\color{muted}\spartan F1R3FLY.io}
+\fancyfoot[C]{\footnotesize\color{muted}\thepage}
+\fancyhead[C]{\raisebox{-9pt}[0pt][0pt]{\begin{tikzpicture}\shade[left color=brandyellow,right color=brandsky] (0,0) rectangle (\textwidth,0.4pt);\end{tikzpicture}}}
+\setlength{\headheight}{14pt}
+
+\titleformat{\section}{\spartan\bfseries\Large}{\thesection\hspace{0.8em}}{0pt}{}[\vspace{2pt}\gradrule]
+\titleformat{\subsection}{\spartan\bfseries\large}{\thesubsection\hspace{0.7em}}{0pt}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.9em}
+\titlespacing*{\subsection}{0pt}{1.2em}{0.4em}
+
+\setlist{itemsep=0.25em,topsep=0.3em,leftmargin=1.4em}
+\setlist[itemize]{label={\color{brandsky}\raisebox{0.15ex}{\small$\bullet$}}}
+
+\newtcolorbox{keypoint}{enhanced,breakable,colback=panel,colframe=panel,boxrule=0pt,
+  arc=0pt,left=10pt,right=10pt,top=7pt,bottom=7pt,
+  borderline west={2pt}{0pt}{brandsky},before skip=0.8em,after skip=0.8em}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\hypersetup{pdftitle={Memoizing seal attribution in cost-accounted f1r3node},pdfauthor={F1R3FLY.io}}
+
+\begin{document}
+
+\newgeometry{margin=0pt}
+\thispagestyle{empty}
+\pagecolor{black}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[black] (current page.south west) rectangle (current page.north east);
+  \node[anchor=north west,inner sep=0] at ($(current page.north west)+(2.4cm,-2.6cm)$)
+     {\includegraphics[width=6.2cm]{f1r3fly-io-horizontal-logo-color-on-dark.pdf}};
+  \node[anchor=west,inner sep=0,text width=15cm,align=left] at ($(current page.west)+(2.4cm,1.6cm)$)
+     {\color{brandyellow}\footnotesize\eyebrow{Design and development specification}\\[18pt]
+      {\color{white}\spartanlight\fontsize{36}{40}\selectfont Memoizing\hspace{0.28em}seal\\[2pt] attribution}\\[20pt]
+      {\color{mutedondark}\spartan\large Removing repeated attribution work\\[2pt] from the cost-accounted COMM path}};
+  \shade[left color=brandyellow,right color=brandsky]
+     ($(current page.west)+(2.4cm,-2.6cm)$) rectangle ++(8cm,0.6pt);
+  \node[anchor=north west,inner sep=0,text width=15cm,align=left] at ($(current page.west)+(2.4cm,-3.1cm)$)
+     {\color{mutedondark}\small December 6, 2026 \quad\textbullet\quad Draft 2\\[3pt]
+      Written against \code{f1r3node-rust} branch \code{ca/feature-throughput-scaling-suite} at \code{f02749d8}. Nothing in this specification has been built or measured.};
+\end{tikzpicture}
+\null
+\newpage
+\restoregeometry
+\pagecolor{white}
+\newgeometry{left=2.4cm,right=2.4cm,top=2.6cm,bottom=2.4cm}
+
+{\spartan\bfseries\Large Contents}\par\vspace{2pt}\gradrule\par
+\vspace{0.4em}
+{\renewcommand{\contentsname}{}\setcounter{tocdepth}{1}\makeatletter\@starttoc{toc}\makeatother}
+
+\vspace{1em}
+\begin{keypoint}
+\textbf{Summary.} After the charge-path fix, metering still costs about 3 times per COMM. Most of what remains is attribution: working out, again and again, which seal a step runs under. The inputs to that work do not change during a run.
+\begin{enumerate}
+\item \textbf{Intern each seal once per run.} A seal becomes a shared, immutable entry that carries everything now recomputed. Reading the current seal becomes a reference-count increment, and decoding a stored seal becomes a table lookup.
+\item \textbf{Count on the entry.} COMM cells and work are added to counters on the entry. The byte-keyed ledger maps are built once, when a run's tallies are taken.
+\item \textbf{Stop computing what is discarded.} Four changes need no cache: they move work behind the test that decides whether its result is used.
+\end{enumerate}
+Stored bytes, hashes, charges and the execution record do not change. The work is five milestones, each measured with the scaling harness before the next begins.
+\end{keypoint}
+
+\newpage
+\section{Scope and status}\label{sec:scope}
+
+\subsection{What this specification covers}
+The reducer's cost-accounting hot path: the code that runs on every charged step and every COMM when seals are recorded. It specifies data structures, the changes to each call site, a development order, and the tests that show nothing observable has changed.
+
+\subsection{What it rests on}
+\begin{itemize}
+\item \emph{Per-COMM cost and scaling} (research note, December 4, 2026) for the measurements.
+\item \emph{f1r3lang cost accounting} (design specification, version 1.0) for the normative forms.
+\item A reading of the code at \code{f02749d8}. That commit carries the harness and the charge-path fix (\code{9482dc11}, the same change as \code{cb49f4fc3}).
+\end{itemize}
+
+\subsection{Status of the claims}
+\begin{itemize}
+\item \textbf{Measured} figures are quoted from the research note and marked as such.
+\item \textbf{Counts} of call sites and allocations come from reading the code. They are exact for the paths described and are not measurements of time.
+\item \textbf{Targets} in Section~\ref{sec:targets} are goals to test, not predictions.
+\end{itemize}
+
+\subsection{Relation to other work}
+\begin{itemize}
+\item \textbf{Bucketed spending} (the hybrid approach) is a separate design. This work is a prerequisite for measuring it fairly: the note states that bucketed spending does not remove the attribution lookup.
+\item \textbf{Scheduling, copying and RSpace hashing} (recommendations 4 to 14 of the note) are untouched.
+\end{itemize}
+
+\section{The repeated work}\label{sec:work}
+
+\subsection{What a seal record is today}
+The running seal is a task-local \code{Option<SealRecord>}. A record holds an owner, a kind, and an origin (envelope id, the envelope's signers, price, limit). An owner that is an address holds three byte vectors. Stored on a datum or a continuation, the record is a \code{SealRecordProto}, in which the owner and each signer are canonical bytes: a tag, a length and the address as base58 text.
+
+\subsection{Where the work repeats}
+The table follows one COMM in which a send meets a stored receive, with one signer, in the one-party form. ``Per charge'' means 16 times per COMM in the note's workload (measured).
+
+\begin{tabularx}{\linewidth}{@{}L{3.5cm}YL{3.0cm}@{}}
+\toprule
+\textbf{Work} & \textbf{What it costs} & \textbf{How often} \\
+\midrule
+Read the current seal & A deep clone: about 8 heap allocations with one signer, 3 more per further signer & Twice per charge; also at each send, receive and seal entry \\
+Build the ledger key & Canonical owner bytes, a copy of the envelope id, then a lookup in a map ordered by those bytes, under the ledger lock & Once per charge \\
+Test whether the seal is gated & A scan of the envelope's paying wallets, comparing owners & Once per charge \\
+Decode a stored seal & For the owner and each signer: hex-decode the prefix, base58-decode, hash a checksum, then encode again to confirm canonical form & 6 times for the continuation and once for the datum in this COMM; 3 under the storage rule \\
+Hash the origin & Canonical bytes of every signer, then one blake2b & At receive, match, dispatch and seal entry \\
+Walk the body for named owners & A visit of every node of the continuation body & At match and at dispatch \\
+Enter the continuation's seal & A signature substitution, a signer lookup and an origin hash & Once per firing \\
+Encode a seal for storage & Canonical bytes of the owner and every signer & Once per send, once or twice per receive \\
+\bottomrule
+\end{tabularx}
+
+The decode is where about a quarter of stack samples fell after the charge-path fix (measured). The fix caches base58 text on an address, but each decode builds a new address with an empty cache, so the fix does not reach it.
+
+\subsection{Work whose result is discarded}
+Four sites compute something and then do not use it.
+\begin{itemize}
+\item \code{dispatch} walks the body and derives the body's own seal owner before it knows whether the firing is gated. Both results are used only to build a \code{Firing}, which exists only for a gated seal.
+\item \code{holds\_comm} does the same walk before \code{comm\_needs} tests the gate.
+\item \code{handle\_result} decodes the continuation's seal at up to four separate points.
+\item \code{consume\_inner}, under a firing, builds the continuation's stored seal for the precharge and \code{consume\_now} builds it again.
+\end{itemize}
+
+\section{Call sequences today}\label{sec:seq}
+
+The three figures are ping pong diagrams of one COMM in each form, as the code runs at \code{f02749d8}. Each follows a send that meets a stored receive.
+
+\begin{itemize}
+\item \textbf{Participants.} \emph{Reducer} is evaluation and dispatch. \emph{Seal} is the task-local record and the decoding of stored records. \emph{Space} is the charging wrapper and the matcher. \emph{Cost} is the cost manager and the COMM ledger. \emph{Meter} is the funding meter and the firing.
+\item \textbf{Arrows.} A solid head is a call that waits for its answer. An open head is work that is spawned or deferred. A dashed arrow is a return.
+\item \textbf{Emphasis.} A heavy blue arrow with a bold label marks what the figure is about: in Figure~\ref{fig:case1}, attribution work that repeats; in Figures~\ref{fig:case2} and~\ref{fig:case3}, steps that differ from Figure~\ref{fig:case1}.
+\end{itemize}
+
+The per-charge exchange between \emph{Cost} and \emph{Seal} is drawn once, in Figure~\ref{fig:case1}. It runs on every charge in all three forms.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\ppheads{Meter}{funding, firing}{11.9}
+\ppmsg[pphi]{ppsync}{0.75}{\ppR}{\ppS}{\textbf{encode seal $s$}}
+\ppmsg{ppsync}{1.45}{\ppR}{\ppP}{produce(chan, Q)}
+\ppmsg{ppsync}{2.15}{\ppP}{\ppC}{charge store, search}
+\ppmsg[pphi]{ppsync}{2.85}{\ppC}{\ppS}{\textbf{per charge: seal $\times$2}}
+\ppself[pphi]{ppsync}{3.35}{\ppC}{1}{west}{\textbf{build key, add}}
+\ppmsg[pphi]{ppsync}{4.45}{\ppP}{\ppS}{\textbf{decode seals $\times$2}}
+\ppself[pphi]{ppsync}{4.95}{\ppS}{1}{west}{\textbf{walk body $P$}}
+\ppmsg{ppsync}{6.05}{\ppS}{\ppM}{none gated: no hold}
+\ppmsg[pphi]{ppsync}{6.75}{\ppP}{\ppS}{\textbf{decode cont.\ $\times$4}}
+\ppmsg{ppsync}{7.45}{\ppP}{\ppC}{1 cell on $s$}
+\ppmsg{ppsync}{8.15}{\ppP}{\ppC}{refund, copy, event}
+\ppmsg{ppret}{8.85}{\ppP}{\ppR}{match: cont., data}
+\ppself{ppasync}{9.35}{\ppR}{1}{west}{spawn dispatch}
+\ppmsg[pphi]{ppsync}{10.45}{\ppR}{\ppS}{\textbf{decode, walk, hash}}
+\ppmsg[pphi]{ppsync}{11.15}{\ppR}{\ppS}{\textbf{enter seal $t$}}
+\ppself{ppsync}{11.5}{\ppR}{1}{west}{eval $P$ under $t$}
+\end{tikzpicture}
+\caption{Case 1: receive and send under one seal $s$, one stack. Emphasis marks attribution work that repeats. Under the block executor's storage rule the continuation's seal is decoded once at settlement of the COMM, not four times.}\label{fig:case1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\ppheads{Settle}{block close}{11.0}
+\ppmsg[pphi]{ppsync}{0.75}{\ppR}{\ppS}{\textbf{encode $s_1 \otimes s_2$}}
+\ppmsg{ppsync}{1.45}{\ppR}{\ppP}{produce(chan, Q)}
+\ppmsg{ppsync}{2.15}{\ppP}{\ppC}{charge store, search}
+\ppmsg[pphi]{ppsync}{2.85}{\ppP}{\ppS}{\textbf{decode, sort parts}}
+\ppself{ppsync}{3.35}{\ppS}{1}{west}{walk body $P$}
+\ppmsg[pphi]{ppsync}{4.45}{\ppP}{\ppC}{\textbf{1 cell on $s_1 \otimes s_2$}}
+\ppmsg{ppsync}{5.15}{\ppP}{\ppC}{refund, copy, event}
+\ppmsg{ppret}{5.85}{\ppP}{\ppR}{match: cont., data}
+\ppself{ppasync}{6.35}{\ppR}{1}{west}{spawn dispatch}
+\ppmsg{ppsync}{7.45}{\ppR}{\ppS}{enter seal $t$}
+\ppself{ppsync}{7.8}{\ppR}{1}{west}{eval $P$ under $t$}
+\ppmsg[pphi]{ppasync}{8.9}{\ppC}{\ppM}{\textbf{tallies, per block}}
+\ppself[pphi]{ppsync}{9.3}{\ppM}{-1}{east}{\textbf{joint funded?}}
+\ppchoice{9.95}{\ppM}{pays once}{each pays}
+\end{tikzpicture}
+\caption{Case 2: the joint wallet. Drawn with the redex under the compound seal $s_1 \otimes s_2$, the only form in which the joint wallet pays. With $s_1$ and $s_2$ sealed separately the reducer runs the sequence of Figure~\ref{fig:case3} and the joint wallet is not consulted. The choice is made at block close, outside the COMM.}\label{fig:case2}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\ppheads{Meter}{funding, firing}{14.4}
+\ppmsg{ppsync}{0.75}{\ppR}{\ppS}{encode seal $s_2$}
+\ppmsg{ppsync}{1.45}{\ppR}{\ppP}{produce(chan, Q)}
+\ppmsg{ppsync}{2.15}{\ppP}{\ppC}{charge store, search}
+\ppmsg{ppsync}{2.85}{\ppP}{\ppS}{decode $s_1$, $s_2$}
+\ppself{ppsync}{3.35}{\ppS}{1}{west}{walk body $P$}
+\ppmsg[pphi]{ppsync}{4.45}{\ppS}{\ppM}{\textbf{bound, $s_1$ wallets}}
+\ppself[pphi]{ppsync}{4.85}{\ppM}{-1}{east}{\textbf{hold vs balance}}
+\ppmsg[pphi]{ppret}{5.95}{\ppM}{\ppP}{\textbf{fits, or not}}
+\ppchoice{6.25}{\ppP}{refused}{admitted}
+\ppmsg[pphi]{ppsync}{7.75}{\ppP}{\ppC}{\textbf{2 cells: $s_1$, $s_2$}}
+\ppmsg{ppsync}{8.45}{\ppP}{\ppC}{refund, copy, event}
+\ppmsg{ppret}{9.15}{\ppP}{\ppR}{match: cont., data}
+\ppself{ppasync}{9.65}{\ppR}{1}{west}{spawn dispatch}
+\ppmsg[pphi]{ppsync}{10.75}{\ppR}{\ppM}{\textbf{firing bound by $s_1$}}
+\ppmsg{ppsync}{11.45}{\ppR}{\ppS}{enter seal $t$}
+\ppmsg[pphi]{ppsync}{12.15}{\ppR}{\ppM}{\textbf{charges buffered}}
+\ppself[pphi]{ppsync}{12.55}{\ppR}{1}{west}{\textbf{defer effects}}
+\ppmsg[pphi]{ppsync}{13.6}{\ppM}{\ppC}{\textbf{finish: post work}}
+\ppself[pphi]{ppasync}{13.95}{\ppR}{1}{west}{\textbf{run deferred}}
+\end{tikzpicture}
+\caption{Case 3: two seals, two stacks, drawn for two envelopes: the receive was stored under $s_1$ by an earlier run and the send arrives under $s_2$. A refused candidate is dropped and the matcher tries the next; the COMM is not failed. When both seals belong to one cosigned envelope, the sequence is that of Figure~\ref{fig:case1} with two cells, and none of the emphasised steps after the cell count occur.}\label{fig:case3}
+\end{figure}
+
+\section{Requirements}\label{sec:req}
+
+\begin{description}[leftmargin=0pt,itemsep=0.4em,font=\spartan\bfseries]
+\item[R1\quad Stored bytes are unchanged.] Every datum, continuation, event and state root is byte-identical to the unmodified branch for the same input.
+\item[R2\quad Charges are unchanged.] Phlo charged, cells per surface and work per surface are identical per run.
+\item[R3\quad Play and replay agree.] Every decision that the record fixes is made the same way in both. This includes refusing a seal whose bytes are not canonical.
+\item[R4\quad Nothing outlives its run.] Any cached fact that depends on the running envelope is dropped when the run ends.
+\item[R5\quad No new contended lock.] The hot path gains no lock that every parand takes on every step.
+\item[R6\quad Missing context is safe.] Code that runs without the per-run table in scope computes as it does today.
+\item[R7\quad Each step is separable.] Every milestone leaves the branch passing and can be reverted alone.
+\end{description}
+
+\section{Design}\label{sec:design}
+
+\subsection{The interned entry}
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=8pt,rulecolor=\color{brandsky},xleftmargin=6pt]
+pub struct OriginEntry {          // one per envelope seen in the run
+    pub envelope: Vec<u8>,
+    pub signers:  Vec<WalletOwner>,
+    pub signer_bytes: Vec<Vec<u8>>,   // canonical bytes, in signer order
+    pub phlo_price: u64,
+    pub digest: [u8; 32],             // origin_digest, computed once
+}
+
+pub struct SealEntry {            // one per (origin, owner, kind)
+    pub id: u32,                      // dense, per run
+    pub origin: Arc<OriginEntry>,
+    pub owner: WalletOwner,
+    pub kind: SealKind,
+    pub owner_bytes: Vec<u8>,         // canonical bytes
+    pub surface: Surface,             // the ledger key, built once
+    pub purse: Vec<(WalletOwner, Vec<u8>)>,   // wallet, canonical bytes
+    pub gated: bool,                  // against this run's funding
+    cells: AtomicU64,                 // COMM cells counted on this seal
+    work:  AtomicI64,                 // phlo of work counted on this seal
+}
+
+#[derive(Clone)]
+pub struct Seal {                 // what the task-local holds
+    pub entry: Arc<SealEntry>,
+    pub phlo_limit: u64,
+}
+\end{Verbatim}
+
+\begin{itemize}
+\item \textbf{The limit stays outside the entry.} It differs between continuations of one seal. Membrane equality and the ledger key both ignore it, so keeping it in the entry would only multiply entries.
+\item \textbf{Membrane equality becomes a comparison of ids} when both seals come from the same table: same owner, same origin.
+\item \textbf{\code{SealRecord} remains} as the plain value used at the edges (tests, the casper settlement code). A \code{Seal} converts to one on demand.
+\end{itemize}
+
+\subsection{The per-run table}
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=leftline,framesep=8pt,rulecolor=\color{brandsky},xleftmargin=6pt]
+pub struct SealTable {
+    origins: DashMap<OriginKey, Arc<OriginEntry>>,
+    seals:   DashMap<SealKey, Arc<SealEntry>>,     // (origin ptr, owner bytes, kind)
+    refused: DashMap<Vec<u8>, ()>,                 // bytes that failed to decode
+    order:   Mutex<Vec<Arc<SealEntry>>>,           // for taking tallies
+    funding: Option<Arc<MembraneMeter>>,
+    next_id: AtomicU32,
+}
+\end{Verbatim}
+
+\begin{itemize}
+\item \textbf{Owner.} The table belongs to the \code{CommLedger}, which the block executor already resets before each run and reads after it. \code{CommLedger::reset} replaces the table. This satisfies R4 without a new lifecycle.
+\item \textbf{Reach.} \code{inj} publishes the table to its tasks through the same task-local scope that carries the funding meter, so the matcher's commit check can reach it without a handle to the cost manager.
+\item \textbf{Size.} A run sees a handful of seals: its own, and those of the stored code it fires. The table is read-mostly. \code{dashmap} is already a workspace dependency.
+\item \textbf{Gate flag.} \code{gated} is computed when an entry is created, from the table's funding. The meter is fixed for the life of a run, so the flag cannot go stale inside one.
+\item \textbf{Refusals are cached too.} A seal that fails to decode is remembered as refused, bounded in number, so a refused record costs one parse and R3 holds.
+\end{itemize}
+
+\subsection{Decoding and encoding}
+\begin{itemize}
+\item \textbf{Decode.} \code{SealRecord::from\_proto} and \code{of\_continuation} gain table-backed forms that return a \code{Seal}. The key is the stored bytes themselves (owner, kind, envelope, signers, price), hashed with a fast non-cryptographic hasher. A miss runs today's decode, including the canonical-form check, and inserts the result.
+\item \textbf{Encode.} \code{to\_proto} copies \code{owner\_bytes} and \code{signer\_bytes} from the entry. The copy remains, because the stored form needs its own bytes; the base58 work does not.
+\item \textbf{Without a table} (R6), both fall back to the present functions.
+\end{itemize}
+
+\subsection{Counting on the entry}
+\begin{itemize}
+\item \code{on\_work(surface, phlo)} becomes an atomic add on \code{entry.work}. \code{on\_comm\_between} adds one to \code{entry.cells} for each distinct membrane of the COMM.
+\item Work under no seal keeps one pair of counters on the ledger.
+\item \code{take\_work} and \code{take\_surfaces} walk \code{order} and build the same ordered maps as today, keyed by \code{Surface}. Entries that share a surface (a deployment seal and a signed seal of one owner and origin) sum into one key, as they do now.
+\item A \code{Firing} records its buffered work as pairs of entry and phlo. On finish it adds them to the entries; on exhaustion it adds the limit to the bound entry, as today.
+\item The COMM count and box-car batching stay under the ledger lock. They are touched once per COMM, not once per charge.
+\item Additions saturate, as the maps do now. A run's total is bounded by its phlo limit, so saturation is a guard and not a path.
+\end{itemize}
+
+Totals do not depend on the order of additions, so R2 holds under any scheduling. The ledger lock showed 0.1\,\% wait at two threads after the fix (measured), so the gain expected here is processor time spent building and comparing keys, not waiting.
+
+\subsection{Facts about a continuation body}
+The named owners of a body, and the owner of its own seal, depend only on the body and the receive's seal.
+\begin{itemize}
+\item They are needed only for a gated firing (Section~\ref{sec:nocache}). After that change the ungated path never computes them.
+\item For the gated path, the table keeps a bounded map from (the consume's random state, entry id) to the facts. A persistent contract then walks its body once per run instead of twice per firing.
+\item When the map is full, facts are computed and not stored. Linear receives fire once and gain nothing from the map; the bound keeps them from filling it.
+\end{itemize}
+
+\subsection{Entering a sealed continuation}
+\code{eval\_cost\_signed\_term} runs once per firing, because the elaborator wraps every continuation.
+\begin{itemize}
+\item The origin comparison reads \code{origin.digest} from the entry instead of hashing.
+\item \code{region\_signers} borrows the entry's signers instead of cloning them.
+\item \textbf{Fast path.} When the signature is a signer index or a compound of signer indices, which the elaborated form always is, the entered seal depends only on the current entry, the indices and the kind. The table memoizes that triple to the entered entry. Signatures with free variables, names or \code{\#\,P} take the present path in full.
+\end{itemize}
+
+\subsection{Changes that need no cache}\label{sec:nocache}
+\begin{enumerate}
+\item \textbf{\code{dispatch}}: derive the named owners and the own-seal owner inside the gated branch, where the \code{Firing} is built.
+\item \textbf{\code{holds\_comm}}: decode the records, test the gate, and walk the body only if the continuation's seal is gated. The decode stays first, because a seal that fails to decode must still refuse the COMM.
+\item \textbf{\code{handle\_result}}: decode the continuation's seal and each removed datum's seal once, at the top, and pass them to the refund, copy and event charges.
+\item \textbf{\code{consume\_inner}}: build the continuation's stored seal once and hand it to \code{consume\_now}.
+\end{enumerate}
+
+\section{Effect on the three COMM forms}\label{sec:forms}
+
+\begin{tabularx}{\linewidth}{@{}L{3.6cm}YY@{}}
+\toprule
+\textbf{Form} & \textbf{Today} & \textbf{After} \\
+\midrule
+One party, one seal & Every charge clones the seal twice and builds a key. The continuation's seal is decoded 3 to 6 times. The body is walked twice. & A charge is two reference-count steps and one atomic add. Each stored seal is one lookup. The body is not walked. \\
+Two parties, one envelope & As above, with every clone, encode and decode growing with the number of signers. & The signer count no longer appears on the hot path: signers live in the shared origin entry. \\
+Two parties, two envelopes (stored code fired by another run) & As above, and the gated path adds a hold, a firing lock and a key built per buffered charge. & The hold reads wallet bytes from the entry. The firing buffers entry references. The walk happens once per contract per run. \\
+\bottomrule
+\end{tabularx}
+
+The hold against the funding meter, the firing's buffering of effects and their sequential release are part of the design and are not changed here.
+
+\section{Development plan}\label{sec:plan}
+
+\subsection{Branches}
+The harness and the performance work stay on separate branches.
+\begin{itemize}
+\item \textbf{Harness changes} (M0) go on \code{ca/feature-throughput-scaling-suite}, after it is brought up to date with \code{ca-canary}.
+\item \textbf{Performance changes} (M1 to M4) go on a new branch cut from \code{ca-canary} once the charge-path fix is merged there. Until then it is cut from \code{ca/fix-cost-charge-hot-path}.
+\item \textbf{Measurement} is done on a local branch that combines the two.
+\end{itemize}
+
+\subsection{Milestones}
+
+\begin{tabularx}{\linewidth}{@{}L{0.7cm}L{3.3cm}YL{3.6cm}@{}}
+\toprule
+ & \textbf{Milestone} & \textbf{Work} & \textbf{Done when} \\
+\midrule
+M0 & Baseline and harness & New runner modes (below). Counters for decodes, seal clones and body walks, as a compile-time feature like the lock probes. A digest of each run for comparison. & Baseline recorded for all modes on both hosts. Counter-off binary is byte-identical. \\
+M1 & No-cache changes & The four changes of Section~\ref{sec:nocache}. & Digests equal baseline. Body walks per ungated COMM are zero. \\
+M2 & Interned seals & \code{SealEntry}, \code{OriginEntry}, \code{SealTable}. Task-local holds a \code{Seal}. Table-backed decode and encode. & Digests equal baseline. Full decodes per run equal the number of distinct seals. \\
+M3 & Counting on the entry & Counters on entries. Tallies built at take. \code{Firing} buffers entries. & Tallies equal baseline at 1, 2, 4 and 8 threads. \\
+M4 & Keyed memos & Continuation facts for gated firings. Fast path for sealed-term entry. & Digests equal baseline in the two-envelope mode. \\
+M5 & Report & Per-COMM figures and scaling for every mode, before and after. & A revision of the research note. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Harness modes for M0}
+The runner today arms one deployer and a funding that gates nothing, so it measures only the one-party, ungated form.
+\begin{itemize}
+\item \textbf{\code{--form one}} (present behaviour).
+\item \textbf{\code{--form two-same}}: a cosigned envelope in which the receive and the send are sealed by different signers.
+\item \textbf{\code{--form two-foreign}}: two runs on one store. The first, under payer A, installs the contracts. The second, under payer B and a funding that gates A, sends to them. Only the second is timed.
+\item \textbf{\code{--form compound}}: the whole redex under a compound seal.
+\end{itemize}
+Each mode keeps the existing validity checks: COMM count as predicted, the log replays, replay charges what play charged.
+
+\subsection{Files}
+
+\begin{tabularx}{\linewidth}{@{}L{6.3cm}Y@{}}
+\toprule
+\textbf{File} (under \code{rholang/src/rust/interpreter}) & \textbf{Change} \\
+\midrule
+\code{accounting/rev\_stack/seal.rs} & Entry types, \code{Seal}, table-backed decode, task-local type, \code{holds\_comm} order \\
+\code{accounting/rev\_stack/table.rs} (new) & \code{SealTable} \\
+\code{accounting/comm\_ledger.rs} & Table ownership, counters, tallies at take \\
+\code{accounting/mod.rs} & \code{charge} and \code{charge\_gated} read the entry \\
+\code{accounting/membrane.rs} & \code{comm\_needs}, \code{hold} and \code{Firing} use entries \\
+\code{storage/charging\_rspace.rs} & \code{handle\_result} and \code{left\_in\_space\_match} decode once \\
+\code{dispatch.rs} & Lazy facts; firing built from the entry \\
+\code{reduce.rs} & \code{inj} scope, \code{stored\_seal}, \code{continuation\_seal}, \code{eval\_cost\_signed\_term}, \code{consume\_inner} \\
+\code{src/bin/bench\_par\_scaling.rs} & Forms, counters, digest (harness branch) \\
+\bottomrule
+\end{tabularx}
+
+Outside the interpreter, \code{casper/src/rust/v6/surface.rs} and \code{settle.rs} read tallies as ordered maps of \code{Surface} and need no change.
+
+\section{Verification}\label{sec:verify}
+
+\begin{description}[leftmargin=0pt,itemsep=0.4em,font=\spartan\bfseries]
+\item[V1\quad Run digest (R1, R2).] The runner emits, per run: the post-state root, a hash of the event log, the phlo charged, and the two tallies in their encoded form. Every mode's digest must equal the baseline's, in play and in replay.
+\item[V2\quad Decode equivalence (R3).] A property test: for arbitrary bytes, and for canonical bytes with single mutations, the table-backed decode returns exactly what the present decode returns, including refusal, on first and on repeated calls.
+\item[V3\quad Run isolation (R4).] One runtime runs two envelopes in sequence with different funding. A seal gated in the first and not in the second must be read as ungated in the second.
+\item[V4\quad Scheduling independence (R2, R5).] Tallies and digests are equal across 1, 2, 4 and 8 worker threads.
+\item[V5\quad Missing table (R6).] The reducer's unit tests that call \code{eval} without \code{inj} pass unchanged.
+\item[V6\quad Existing suites.] The interpreter unit tests, the cost-accounting integration tests, the casper tests and the full workspace suite. The two normalizer tests that fail on the unmodified branch are recorded and excluded.
+\end{description}
+
+\newpage
+\section{Targets}\label{sec:targets}
+
+These are what the work is trying to reach. M0 will show how far each is from the baseline.
+
+\begin{tabularx}{\linewidth}{@{}YL{3.4cm}L{3.8cm}@{}}
+\toprule
+\textbf{Quantity} (one-party form, full metering, one thread) & \textbf{Now} & \textbf{Target} \\
+\midrule
+Full seal decodes per COMM & 3 to 6 (count) & 0 after the first of each seal \\
+Body walks per COMM & 2 (count) & 0 \\
+Allocations made reading the current seal, per COMM & about 250 (count) & 0 \\
+Stack samples in seal decoding & about a quarter (measured) & under 2\,\% \\
+Metering slowdown against unmetered & 3.1 (measured, iMac) & 2.0 or lower \\
+\bottomrule
+\end{tabularx}
+
+The last row is the one that matters and the one least certain. Removing the decode alone bounds the factor near 2.3, if the quarter of samples translates directly to time. How much the other items contribute is not known until M0. The stall-loop design note assumed a factor of 1.2; this work is not expected to reach it alone.
+
+\section{Risks}\label{sec:risks}
+
+\begin{tabularx}{\linewidth}{@{}L{4.2cm}YY@{}}
+\toprule
+\textbf{Risk} & \textbf{Consequence} & \textbf{Control} \\
+\midrule
+A cached gate flag is read under another run's funding & A charge is attributed to the wrong path & The table is replaced with the ledger at each run; V3 \\
+A cached decode differs from a fresh one & Play and replay diverge on a malformed seal & Refusals cached; V2 \\
+The table becomes a contended structure & Scaling is lost where the fix regained it & Read-mostly maps; lock probes extended to the table in M0; V4 \\
+The facts map grows with one-shot receives & Memory per run rises & Bounded map; hit rate reported in M5 \\
+A task runs without the table & A fallback path is slower than expected & Counter of fallback decodes in M0; R6 \\
+Two ids for one membrane, from two tables & A COMM under one membrane is counted as two cells & Membrane equality falls back to comparing owner and origin when tables differ \\
+\bottomrule
+\end{tabularx}
+
+\section{Not in scope}\label{sec:out}
+\begin{itemize}
+\item \textbf{Storing owners as raw key hashes.} This would make decoding trivial with no cache. It changes stored bytes and hashes, so it is a format decision and is left for one.
+\item \textbf{Bucketed spending.} The number of charges per COMM, the counter lock and the cost log are unchanged here.
+\item \textbf{The sealed-term future layer.} Each firing still evaluates one more boxed future. Removing it belongs with the note's work on futures.
+\item \textbf{A cache that survives across runs.} Parsing an address from its text is a pure function and could be cached for the life of the process. It is left out of the first pass to keep R4 simple (decision D3).
+\end{itemize}
+
+\section{Decisions needed}\label{sec:decisions}
+
+\begin{description}[leftmargin=0pt,itemsep=0.4em,font=\spartan\bfseries]
+\item[D1\quad Branch.] Name and base of the performance branch. Proposed: \code{ca/perf-seal-interning}, cut as in Section~\ref{sec:plan}.
+\item[D2\quad Harness forms.] Whether the four forms of M0 are the right set, and whether \code{two-foreign} should also be run with more than one installing payer.
+\item[D3\quad Cross-run address cache.] Include a bounded, process-wide cache of parsed addresses in M2, or leave it out. Proposed: leave it out, and decide from M5's figures.
+\item[D4\quad Order against bucketed spending.] Whether this work lands before the hybrid design is written, so that design starts from the lower baseline. Proposed: yes.
+\end{description}
+
+\end{document}
