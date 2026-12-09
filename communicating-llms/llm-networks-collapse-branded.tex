@@ -1,0 +1,589 @@
+% Semantic collapse and the computational power of networks of language models
+% F1R3FLY.io branded research note. Build with XeLaTeX:
+%   latexmk -xelatex llm-networks-collapse-branded.tex
+% Default is the brand's black surface. For a white print surface:
+%   latexmk -xelatex -jobname=llm-networks-collapse-branded-light \
+%     -usepretex='\def\forcelight{}' llm-networks-collapse-branded.tex
+\documentclass[11pt,letterpaper]{article}
+\newif\ifdark
+\ifdefined\forcelight \darkfalse \else \darktrue \fi
+
+% ---- F1R3FLY grid: 6 columns, 8.3% margins, 2% gutters (US Letter) ----
+\newlength{\ffmargin}\setlength{\ffmargin}{0.083\paperwidth}
+\newlength{\ffgutter}\setlength{\ffgutter}{0.02\paperwidth}
+\newlength{\ffcol}\setlength{\ffcol}{0.1223\paperwidth}
+\newlength{\ffhang}\setlength{\ffhang}{\dimexpr\ffcol+\ffgutter\relax}
+\newlength{\fffull}\setlength{\fffull}{\dimexpr\paperwidth-2\ffmargin\relax}
+% body text occupies columns 2-6; headings, title block and footer span all six
+\usepackage[letterpaper,left=\dimexpr\ffmargin+\ffhang\relax,right=\ffmargin,
+  top=26mm,bottom=28mm,footskip=14mm]{geometry}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fontspec}
+\setmainfont{SourceSans3}[Path=fonts/,Extension=.ttf,
+  UprightFont=*-400,BoldFont=*-700,
+  ItalicFont=*-Italic-400,BoldItalicFont=*-Italic-700]
+\newfontfamily\spartan{LeagueSpartan}[Path=fonts/,Extension=.ttf,
+  UprightFont=*-Regular,BoldFont=*-Bold]
+\newfontfamily\spartanlight{LeagueSpartan-Light}[Path=fonts/,Extension=.ttf]
+\newfontfamily\spartansemi{LeagueSpartan-SemiBold}[Path=fonts/,Extension=.ttf,LetterSpace=12]
+\newfontfamily\spartancaps{LeagueSpartan-Bold}[Path=fonts/,Extension=.ttf,LetterSpace=12]
+% the brand repo's Source Sans 3 files are a Latin subset; this full-coverage cut of the
+% same face supplies the two accented letters the bibliography needs
+\newfontfamily\ffext{SourceSans3-Ext-400}[Path=fonts/,Extension=.ttf]
+\setmonofont{DejaVu Sans Mono}[Scale=0.82]
+\usepackage[italic]{mathastext}
+
+\usepackage{xcolor}
+\definecolor{ffyellow}{HTML}{F3D630}
+\definecolor{ffsky}{HTML}{3FA9F5}
+\ifdark
+  \colorlet{fftext}{white}\colorlet{ffpage}{black}
+  \definecolor{ffmuted}{HTML}{C5C5C5}\colorlet{ffhead}{ffyellow}
+  \newcommand{\fflogo}{logos/ff.io-logo-wide-color-transp-dark.pdf}
+\else
+  \colorlet{fftext}{black}\colorlet{ffpage}{white}
+  \definecolor{ffmuted}{HTML}{5A5A5A}\colorlet{ffhead}{black}
+  \newcommand{\fflogo}{logos/ff.io-logo-wide-circle-color-transp-light.pdf}
+\fi
+\pagecolor{ffpage}\color{fftext}
+
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+% signature gradient rule, yellow -> sky, 0.5pt, full content width
+\newcommand{\ffrule}{\noindent\tikz{\shade[left color=ffyellow,right color=ffsky]
+  (0,0) rectangle (\fffull,0.5pt);}}
+
+% headings: League Spartan SemiBold, all caps, letter-spaced, hung on column 1
+\titleformat{\section}{\spartansemi\normalsize\color{ffhead}}{\thesection}{1em}{\MakeUppercase}
+\titlespacing*{\section}{-\ffhang}{2.2\baselineskip}{0.6\baselineskip}
+\titleformat{\paragraph}[runin]{\bfseries}{}{0pt}{}
+\titlespacing*{\paragraph}{0pt}{1.1\baselineskip}{0.8em}
+
+% footer across all six columns
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}\renewcommand{\footrulewidth}{0pt}
+\fancyhfoffset[L]{\ffhang}
+\fancyfoot[L]{\spartan\bfseries\fontsize{7}{9}\selectfont\color{ffmuted}\thepage}
+\fancyfoot[R]{\spartan\bfseries\fontsize{7}{9}\selectfont\color{ffmuted}%
+  © F1R3FLY.IO, 2026. All Rights Reserved \textbar\ December 9, 2026}
+
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.75\baselineskip}
+\linespread{1.08}\raggedbottom\emergencystretch=2em
+
+\newtheoremstyle{ffplain}{\topsep}{\topsep}{\itshape}{0pt}{\bfseries}{.}{0.6em}{}
+\newtheoremstyle{ffdef}{\topsep}{\topsep}{\normalfont}{0pt}{\bfseries}{.}{0.6em}{}
+\theoremstyle{ffplain}
+\newtheorem{proposition}{Proposition}
+\newtheorem{thesis}{Thesis}
+\theoremstyle{ffdef}
+\newtheorem{definition}{Definition}
+\newtheorem{remark}{Remark}
+
+\lstset{basicstyle=\ttfamily,columns=fullflexible,keepspaces=true,
+  frame=single,rulecolor=\color{ffmuted},framesep=6pt,xleftmargin=8pt,xrightmargin=8pt,
+  literate={\%}{{\%}}1}
+
+\newcommand{\TC}{\mathsf{TC}^0}
+\newcommand{\NC}{\mathsf{NC}^1}
+\newcommand{\Par}{\mathrel{|}}
+
+\begin{document}
+
+% ---- title block, all six columns ----
+\hspace*{-\ffhang}\begin{minipage}{\fffull}
+\includegraphics[height=11mm]{\fflogo}
+
+\vspace{16mm}
+{\spartancaps\normalsize\color{ffhead}\MakeUppercase{Research note}\par}
+\vspace{5mm}
+{\spartanlight\fontsize{26}{31}\selectfont
+Semantic collapse and the computational power of~networks of language models\par}
+\vspace{5mm}
+\ffrule
+
+\vspace{5mm}
+{\spartan\normalsize L.G. Meredith \quad\textbar\quad F1R3FLY.io \quad\textbar\quad
+December 2026 \quad\textbar\quad Draft 3\par}
+\vspace{4mm}
+{\normalsize\color{ffmuted}Prepared for SingularityNET and BGI Labs, in response to their
+research on semantic collapse.\par}
+\end{minipage}
+\vspace{6mm}
+
+
+\section*{Abstract}
+Communicating language models are widely observed to converge:
+diversity of content falls, positions homogenise, and the conversation settles
+into an attractor. This note argues that the phenomenon is what the theory of
+computation predicts. An off-the-shelf model is a finite-state machine. A
+network of such models is Turing complete only under specific assumptions about
+the channels that connect them, and each of a short list of small, practical
+changes to those assumptions drops the network to a class in which long-run
+behaviour is finitely summarisable. The thesis is that semantic collapse is to
+be expected in sub-Turing networks. We then describe the idealised,
+Turing-complete case as a F1R3FLY architecture, with models coordinating over
+f1r3lang channels, and observe that neither dynamic topology nor token gating
+need reduce its power. Such networks can be built in the Embers editor, with
+strong constraints on the resources each agent can access.
+
+
+\section{A single model}\label{sec:single}
+
+There are three objects one might mean by ``the model'', and they have
+different computational power.
+
+\paragraph{One forward pass.} A transformer of fixed depth, with arithmetic
+precision logarithmic in the input length, computes a function in uniform
+$\TC$, the class of constant-depth threshold circuits
+\cite{merrill-parallelism}. Hard-attention idealisations are weaker still and
+cannot recognise parity or the Dyck languages \cite{hahn}. Unless
+$\TC = \NC$, a single pass cannot evaluate Boolean formulae or compose
+permutations in $S_5$, and it cannot perform inherently sequential work.
+
+\paragraph{Autoregressive decoding with unbounded context.} Each emitted token
+buys one more round of serial depth. With polynomially many decoding steps the
+class is exactly $\mathsf{P}$ \cite{merrill-cot}. The well-known result that
+transformers are Turing complete \cite{perez} requires unbounded precision and
+unboundedly many steps; it is a statement about an idealisation and not about
+a trained, deployed model.
+
+\paragraph{The model as deployed.} An off-the-shelf model has a finite
+vocabulary $V$, a context window of fixed length $N$, and fixed-precision
+arithmetic. This is the object we care about.
+
+\begin{proposition}\label{prop:fsm}
+A deployed model is a finite-state machine with at most $|V|^{N}$ states. Its
+transition function is one forward pass, hence in $\TC$. Under deterministic
+decoding it is a deterministic automaton; under sampling it is a finite Markov
+chain. If generation halts when the window is full, it is a finite function
+from prompts to distributions over completions.
+\end{proposition}
+
+\begin{proof}
+The state of the model is the content of its window and nothing else. The
+next-token distribution is a function of that content. The rest is counting.
+\end{proof}
+
+Three features of this machine matter in what follows.
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+\item The bound $N$ is \emph{internal to the specification}: it is fixed by
+the architecture and the training, and cannot be raised by adding hardware.
+\item The window is append-only. Space cannot be reused, so the number of
+serial steps is bounded by the space, namely $N$. A linear bounded automaton
+on the same $N$ cells may rewrite them and run for exponentially many steps.
+\item With a sliding window the model is an order-$N$ Markov source. It
+carries state forward only by writing that state into its own output before it
+scrolls out of view.
+\end{itemize}
+
+The classification is coarse, since $|V|^{N}$ is astronomically large. The
+informative statement is the resource bound: at most $N$ tokens of write-once
+scratch, at most $N$ serial steps, and a $\TC$ function at each step.
+
+\section{A network of models: the idealised base case}\label{sec:network}
+
+Write $L_1 \Par \cdots \Par L_n$ for a parallel composition of communicating
+models. The expression has no determinate meaning until the calculus in which
+the bar lives is fixed. We fix the following.
+
+\begin{definition}[Base case]\label{def:base}
+A \emph{base network} consists of
+\begin{enumerate}[leftmargin=1.8em,itemsep=1pt,label=(\roman*)]
+\item finitely many agents $L_1,\dots,L_n$, each a deployed model with a
+sliding context window;
+\item for each agent a \emph{self queue}, on which it may leave messages for
+itself, and for each edge of a fixed directed communication graph a queue from
+the source agent to the target agent;
+\item queues that deliver each message exactly once and in order; and
+\item queues whose capacity can grow without any bound in the specification.
+\end{enumerate}
+\end{definition}
+
+\begin{proposition}\label{prop:tc}
+Base networks are Turing complete. One agent with its self queue already
+suffices.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+An agent that consumes symbols from the head of its self queue and appends a
+word determined by what it consumed is a Post tag system, and tag systems with
+deletion number two are universal \cite{cocke-minsky}. The agent's
+contribution is a finite lookup table, which is certainly within the reach of
+one forward pass. For two agents with a queue in each direction this is the
+classical result on communicating finite-state machines \cite{brand-zafiropulo}.
+\end{proof}
+
+The proof shows where the power lies. The agents contribute finite control
+only. The unbounded, ordered, reliable store is supplied entirely by the
+queues. Indeed a sliding window is more than is needed: a stateless agent that
+begins afresh on each message serves equally well, because the queues carry
+all of the state.
+
+\paragraph{No physical system is Turing complete.} Every realised computer is
+finite, and so, on current physics, is the universe considered as a computer
+\cite{lloyd}. What survives contact with working software is a distinction
+between bounds that are part of the specification and bounds that are
+contingent on the installation. A context window is the former. The disk
+behind a queue is the latter: the instance is finite, but one finite program
+works uniformly at every size, and one may add storage. ``Turing complete'', for
+working software, means precisely that no bound appears in the definition.
+
+\paragraph{Realisation today.} The base case can be built with off-the-shelf
+models and AMQP. Durable queues persisted to disk give growable storage. A
+single consumer per queue gives order. Publisher confirms and consumer
+acknowledgements give at-least-once delivery, and an idempotent consumer with
+a durable record of what it has processed turns that into effectively
+exactly-once. Exactly-once is itself an idealisation at the level of transport,
+but the gap is harmless: duplication alone does not reduce the power of
+communicating finite-state machines \cite{cfi}. TCP, by contrast, does
+\emph{not} realise the base case. Its buffers are small and its flow control
+blocks the sender, so it is a bounded channel.
+
+\paragraph{The control is noisy.} The assumptions of Definition~\ref{def:base}
+make the channels perfect. They do nothing for the step function, which is
+sampled, and which implements any intended transition table only
+approximately. With per-step error $\varepsilon$ an uncorrected computation is
+reliable for roughly $1/\varepsilon$ steps. Redundancy and voting can reduce
+the effective error \cite{von-neumann}, but only to the extent that errors are
+independent, and agents that share weights and training data do not err
+independently.
+
+\section{Dropping below Turing complete}\label{sec:drop}
+
+Each row of Table~\ref{tab:drops} is a single change to
+Definition~\ref{def:base}. Each takes the network to a class with decidable
+reachability or to a finite-state system.
+
+\begin{table}[H]
+\centering\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.43\textwidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Change to the base case & Resulting class \\
+\midrule
+Queue capacity capped in the specification (maximum length with rejection or
+back-pressure) & Finite-state \\
+A step or invocation budget per agent (including a hard stop when the window
+fills, and any fixed cost limit) & Finite function; every run terminates \\
+Arbitrary message loss (at-most-once delivery, expiry, drop-on-overflow) &
+Lossy channel system; reachability decidable \cite{abdulla-jonsson} \\
+Spurious insertions & Reachability decidable \cite{cfi} \\
+Order dropped (competing consumers, priorities) & Petri net, provided
+receives are blocking \\
+One-symbol message alphabet on each queue & Petri net, same proviso \\
+Every undirected cycle removed from the topology, self queues included &
+Reachability decidable \cite{latorre} \\
+Two agents restricted to half-duplex communication & Reachability decidable
+\cite{cece-finkel} \\
+Bounded number of phases or context switches & Reachability decidable
+\cite{latorre} \\
+\bottomrule
+\end{tabularx}
+\caption{Single changes that take a base network below Turing complete.}
+\label{tab:drops}
+\end{table}
+
+\begin{remark}[The zero test]
+The Petri net rows hold only if an agent cannot observe that a queue is empty.
+A non-blocking poll, or a receive with a timeout, is a zero test, and unordered
+queues with a zero test are counters. Two counters are universal
+\cite{minsky}. Working message brokers offer both polls and timeouts, so
+dropping order is not by itself sufficient in practice.
+\end{remark}
+
+The first three rows are, in a real deployment, configuration settings: a
+queue length limit, a per-agent budget, a message time-to-live. Most
+multi-agent systems in use today set at least one of them, and the usual
+arrangement, in which agents exchange messages directly into one another's
+bounded windows, is the first row outright. \emph{The networks in which
+collapse has been observed are sub-Turing networks.}
+
+\section{Semantic collapse in sub-Turing networks}\label{sec:collapse}
+
+The empirical literature reports the phenomenon under several names. In
+multi-agent debate, agents conform to majority answers and abandon correct
+ones \cite{wynn}; deliberation homogenises stance and sheds the facts on which
+the issue turns \cite{wan}; chains of models drift toward attractors
+\cite{perez-telephone}. We want a definition that does not depend on a
+particular measure of diversity.
+
+\begin{definition}[Collapse]
+A run of a closed network \emph{collapses} if, after some finite prefix, every
+configuration it visits lies in a set that is finitely summarised by that
+prefix: nothing occurs later that is not a repetition, or an iteration, of
+behaviour already exhibited.
+\end{definition}
+
+\begin{proposition}[Finite-state case]\label{prop:ec}
+Let a closed network be finite-state. Under deterministic decoding every run
+is eventually periodic. Under sampling, and under any scheduler resolving the
+races between agents, with probability one the set of configurations visited
+infinitely often is an end component of the underlying Markov decision
+process.
+\end{proposition}
+
+\begin{proof}
+The first claim is the pigeonhole principle. The parallel composition of
+finite Markov chains under interleaving is a finite Markov decision process,
+with the scheduler as the source of nondeterminism, and the second claim is
+the end-component theorem \cite{de-alfaro}.
+\end{proof}
+
+\begin{proposition}[Well-structured case]\label{prop:wsts}
+Let a closed network be a well-structured transition system, as lossy channel
+systems and Petri nets are \cite{finkel-schnoebelen}. Every infinite run
+$s_0 s_1 \cdots$ contains $i<j$ with $s_i \le s_j$, and the downward closure
+of the reachable set is a finite union of ideals. For Petri nets the
+Karp--Miller coverability tree is finite \cite{karp-miller}.
+\end{proposition}
+
+In the well-structured case the network may visit infinitely many
+configurations, but it does so only by pumping: by iterating finitely many
+loops, each of which was already exhibited in a finite prefix. Both
+propositions therefore deliver collapse in the sense of the definition, and
+both are instances of one fact. In every class of Table~\ref{tab:drops} the
+long-run behaviour of the network has a finite summary, and it is exactly the
+existence of that summary which makes reachability decidable.
+
+\begin{thesis}\label{thesis}
+Semantic collapse is to be expected in sub-Turing networks of language models.
+A closed network confined to a class with decidable reachability has finitely
+summarisable long-run behaviour, and its runs collapse. At Turing
+completeness the finite summary is unavailable in general, by Rice's theorem,
+and collapse is no longer forced.
+\end{thesis}
+
+\paragraph{What the thesis does and does not say.} Four qualifications are
+needed, and i would rather state them here than have them discovered.
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+\item \emph{Inevitability is not rate.} Proposition~\ref{prop:ec} places no
+useful bound on the time to collapse; a finite-state system with $|V|^{nN}$
+configurations could wander for longer than the age of the universe. That
+collapse is observed within tens of turns is a further fact, about the
+particular models. The likely explanation is the correlation noted in
+Section~\ref{sec:network}: agents drawn from the same weights and the same
+training data occupy a small, strongly attracting region of the product
+space.
+\item \emph{Turing completeness is necessary for escape, not sufficient.} A
+universal network may run a program that loops. The thesis says where
+collapse is forced, not where it is avoided.
+\item \emph{The networks are closed.} A network that receives input from
+outside is exempt, to the extent that the input is itself not finitely
+summarisable. This is the role independent streams of data play, and it is
+the reason a machine that seeks out contradictions between such streams is a
+candidate remedy.
+\item \emph{Collapse here is a property of configurations.} To pass from it
+to a statement about meaning one needs an equivalence on messages. Any
+equivalence that is a function of the configuration inherits the result.
+\end{enumerate}
+
+\section{The idealised case as a F1R3FLY architecture}\label{sec:f1r3fly}
+
+The base case of Definition~\ref{def:base} was assembled from a broker and a
+fixed graph. In f1r3lang it is available directly. f1r3lang inherits its
+control-flow sublanguage from rholang, and so from the rho calculus
+\cite{meredith-radestock}: processes communicate by sending on, and receiving
+from, named channels, and the store behind those channels, RSpace, is
+persistent. A model appears as a process that receives a prompt on a channel
+and sends its completion on a return channel. An agent with a self queue and
+an inbox is then, schematically,
+
+\begin{minipage}{\linewidth}
+\begin{lstlisting}
+contract agent(inbox, self, out) = {
+  for( @msg <- inbox & @state <- self ){
+    new ret in {
+      model!(state, msg, *ret) |
+      for( @state2, @reply <- ret ){
+        self!(state2) | out!(reply) | agent!(*inbox, *self, *out)
+      }
+    }
+  }
+}
+\end{lstlisting}
+\end{minipage}
+
+\noindent and a network is a parallel composition of such agents sharing
+channel names. Three observations follow.
+
+\paragraph{The queue assumptions are met by the calculus.} A send that is
+consumed by a COMM is consumed exactly once; that is the reduction rule, and
+on a shard it is what the validators agree upon. The store grows as the shard
+grows, with no bound in the language. Sends on a single channel are unordered,
+but an ordered queue is definable in the usual way, each message carrying the
+name on which its successor will arrive. In any case universality does not
+rest on the queues here: the rho calculus is Turing complete with trivial
+processes at the leaves, so the models change which behaviours are cheaply
+reached and not the class of behaviours.
+
+\paragraph{The network can spawn new models.} The contract above is
+persistent and may be invoked any number of times, each invocation with fresh
+channels obtained from \texttt{new}. The number of agents is therefore not
+fixed in advance, and a running network may instantiate further agents, with
+different models or different prompts, in response to what it observes.
+
+\paragraph{The network can reconfigure its topology.} Names are
+first-class: a channel may be sent over a channel, and in the rho calculus a
+name is the quotation \texttt{@P} of a process. An agent that receives a name
+acquires an edge it did not have. The communication graph is thus part of the
+state of the computation and not a parameter fixed from outside. The
+restrictions of Table~\ref{tab:drops} that concern topology, namely the
+removal of cycles, half-duplex communication, and bounded phases, are
+restrictions that a F1R3FLY network is under no obligation to respect and is
+able to undo for itself.
+
+Both capabilities bear on the correlation problem. A network that can spawn a
+differently constituted agent and rewire itself around it has a means, internal
+to the computation, of restoring the independence that voting and
+cross-checking require.
+
+\paragraph{Building such networks.} Networks of this kind need not be written
+by hand. The Embers editor makes it possible to create agent networks of the
+form described here, with strong constraints on what resources each agent can
+access. The constraints rest on the calculus and not on convention. A process
+can use only those channels whose names it holds, and a name created by
+\texttt{new} cannot be forged, so limiting the names placed in an agent's
+scope limits what that agent can read and what it can write. Two consequences
+bear on the argument. First, the universality of the network does not require
+that any single agent be unconstrained: the power lies in the composition, and
+each agent may be held to exactly the resources its role needs. Second,
+control over which agent sees which data is control over the independence of
+the agents' inputs, which is what the correlation problem calls for.
+
+\section{Token gating}\label{sec:tokens}
+
+f1r3lang is cost-accounted. A process runs inside a membrane,
+\verb|{% P %}[s]|, and each COMM within it spends from the wallet located at
+the seal \texttt{s}. The second row of Table~\ref{tab:drops} would seem to
+apply: if the wallets hold a fixed supply and each step consumes some of it,
+the number of steps is bounded, every run terminates, and the network is a
+finite function.
+
+That conclusion does not follow for the cost-accounting model as it now
+stands, for two reasons.
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+\item \emph{Spending is transfer.} The accounting is linear: a token spent on
+a step is not destroyed but passes to whoever did the work. A fixed supply
+therefore bounds the rate at which a given party may compute and not the
+total computation of the system, since tokens may return to the party that
+spent them.
+\item \emph{Token creation is programmable.} The model allows tokens to be
+minted under the control of a process. A minting policy is a program like any
+other, and a network composed with a policy that may issue unboundedly often
+has unbounded runs.
+\end{enumerate}
+
+\begin{proposition}
+Token gating with controlled minting does not reduce the idealised
+computational power of a F1R3FLY network. The bound that a budget imposes is
+contingent on the minting policy and is not part of the specification.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+Compose any base network with a minting process that replenishes each wallet
+whenever it is debited. The composite simulates the ungated network step for
+step.
+\end{proof}
+
+The bound imposed by a token budget is thus of the same kind as the bound
+imposed by a disk, and of a different kind from the bound imposed by a context
+window. What gating provides is not a reduction in power but an instrument of
+control. The policy decides, on whatever evidence it is programmed to
+consult, which computations continue to be funded. One may imagine policies
+that consult evidence of collapse itself.
+
+\section{Summary}
+
+A deployed language model is finite-state. A network of them is Turing
+complete exactly when the channels supply an ordered, reliable, growable
+store, and it ceases to be so under any of several small changes that
+practical systems routinely make. In each of the resulting classes long-run
+behaviour is finitely summarisable, and that is what collapse is. A F1R3FLY
+network realises the Turing-complete case natively, adds the ability to spawn
+agents and to rewire itself, and retains its power under token gating so long
+as minting is available to policy. The Embers editor allows such networks to
+be assembled with each agent confined to the resources it is given. The thesis predicts that collapse is
+avoidable there. Whether it is avoided is a matter of what the network is
+programmed to do, and of what it is given from outside to disagree about.
+
+\begin{thebibliography}{99}
+
+\bibitem{abdulla-jonsson} P.A. Abdulla and B. Jonsson. Verifying programs with
+unreliable channels. \emph{Information and Computation} 127(2), 1996.
+
+\bibitem{brand-zafiropulo} D. Brand and P. Zafiropulo. On communicating
+finite-state machines. \emph{Journal of the ACM} 30(2), 1983.
+
+\bibitem{cfi} G. Cécé, A. Finkel and S. Purushothaman Iyer. Unreliable
+channels are easier to verify than perfect channels. \emph{Information and
+Computation} 124(1), 1996.
+
+\bibitem{cece-finkel} G. Cécé and A. Finkel. Verification of programs with
+half-duplex communication. \emph{Information and Computation} 202(2), 2005.
+
+\bibitem{cocke-minsky} J. Cocke and M. Minsky. Universality of tag systems
+with $P=2$. \emph{Journal of the ACM} 11(1), 1964.
+
+\bibitem{de-alfaro} L. de Alfaro. \emph{Formal Verification of Probabilistic
+Systems}. PhD thesis, Stanford University, 1997.
+
+\bibitem{finkel-schnoebelen} A. Finkel and Ph. Schnoebelen. Well-structured
+transition systems everywhere! \emph{Theoretical Computer Science}
+256(1--2), 2001.
+
+\bibitem{hahn} M. Hahn. Theoretical limitations of self-attention in neural
+sequence models. \emph{Transactions of the ACL} 8, 2020.
+
+\bibitem{karp-miller} R.M. Karp and R.E. Miller. Parallel program schemata.
+\emph{Journal of Computer and System Sciences} 3(2), 1969.
+
+\bibitem{latorre} S. La Torre, P. Madhusudan and G. Parlato. Context-bounded
+analysis of concurrent queue systems. In \emph{TACAS}, 2008.
+
+\bibitem{lloyd} S. Lloyd. Computational capacity of the universe.
+\emph{Physical Review Letters} 88, 237901, 2002.
+
+\bibitem{meredith-radestock} L.G. Meredith and M. Radestock. A reflective
+higher-order calculus. \emph{Electronic Notes in Theoretical Computer
+Science} 141(5), 2005.
+
+\bibitem{merrill-parallelism} W. Merrill and A. Sabharwal. The parallelism
+tradeoff: limitations of log-precision transformers. \emph{Transactions of
+the ACL} 11, 2023.
+
+\bibitem{merrill-cot} W. Merrill and A. Sabharwal. The expressive power of
+transformers with chain of thought. In \emph{ICLR}, 2024.
+
+\bibitem{minsky} M. Minsky. \emph{Computation: Finite and Infinite Machines}.
+Prentice-Hall, 1967.
+
+\bibitem{perez} J. Pérez, P. Barceló and J. Marinkovi{\ffext ć}. Attention is
+Turing complete. \emph{Journal of Machine Learning Research} 22, 2021.
+
+\bibitem{perez-telephone} J. Perez, G. Kova{\ffext č}, C. Léger, et al. When
+LLMs play the telephone game: cumulative changes and attractors in iterated
+cultural transmissions. arXiv:2407.04503, 2024.
+
+\bibitem{von-neumann} J. von Neumann. Probabilistic logics and the synthesis
+of reliable organisms from unreliable components. In \emph{Automata Studies},
+Princeton University Press, 1956.
+
+\bibitem{wan} H. Wan, J. Wu, M. Luo, et al. The deliberative illusion:
+diagnosing factual attrition and stance homogenization in multi-agent LLM
+deliberation. arXiv:2606.03032, 2026.
+
+\bibitem{wynn} A. Wynn, H. Satija and G. Hadfield. Talk isn't always cheap:
+understanding failure modes in multi-agent debate. arXiv:2509.05396, 2025.
+
+\end{thebibliography}
+
+\end{document}
