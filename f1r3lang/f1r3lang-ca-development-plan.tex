@@ -1,0 +1,374 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1.1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[htt]{hyphenat}
+\usepackage{upquote}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{url}\urlstyle{tt}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+\usepackage[expansion=false]{microtype}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\F}{\mathsf{F}}
+\newcommand{\DK}{\mathsf{DK}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlist{itemsep=2pt,topsep=4pt}
+
+\title{\bfseries f1r3lang on the cost-accounted line\\[.35em]
+\large Development plan for Theory declarations, \texttt{where} clauses\\
+and the OSLF semantics on a branch cut from \texttt{ca-canary}}
+\author{L.\ G.\ Meredith\\ \small F1R3FLY.io}
+\date{December 10, 2026 --- plan draft 0.1}
+
+\emergencystretch=2em
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This note plans the work that puts the f1r3lang syntax (Theory and Module declarations, and
+\code{where} clauses over the generated logic) on a feature branch rooted in the cost-accounted
+(CA) line of \code{f1r3node-rust}, together with an implementation of the OSLF semantics that
+meets the OSLF checker specification and Stay's specification for translating finitely presented
+GSLTs and for simulating two graded \code{where} clauses. It records the state of the code as read
+on December 10, 2026, the decisions taken that day, the phases of work with their exit tests, the
+changes those decisions force on the checker specification, and what remains open. Nothing was
+built or run in preparing it; every statement about the code comes from reading the named
+revisions.
+\end{abstract}
+
+\tableofcontents
+
+\section{Aim and scope}
+
+The target is f1r3lang deployed in a shard: Theory declarations installed by deploys, terms of
+installed theories sent and received on channels, and \code{where} clauses decided at the commit
+point of a COMM on play and on replay. After every feature is in place the runtime is extracted
+from its shard harness for developers who write and test code outside it. That extraction is the
+last phase and not a starting point.
+
+Three things are in scope: the surface syntax; the crisp semantics of conditions (the checker);
+and the graded semantics delivered through simulation, which never gates a COMM.
+
+\section{State of the code}
+\label{sec:state}
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{0.30\textwidth}L{0.36\textwidth}L{0.24\textwidth}@{}}
+\toprule
+Repository & Branch & Revision read \\
+\midrule
+\code{f1r3node-rust} & \code{ca-canary} & \code{eb8b1e1}, 2026-12-10 \\
+\code{f1r3node-rust} & \code{feature/cost-accounted-rho} & \code{dcd6c48}, 2026-12-02 \\
+\code{f1r3node-rust} & \code{feature/f1r3lang-mettail-only} & \code{1b55b49}, 2026-10-26 \\
+\code{rholang-rs} & \code{merge/syntax-dev-master-6e678c9} & \code{00708d1}, 2026-11-25 \\
+\code{rholang-rs} & \path{feature/cost-accounting-transpiler} & \code{02cef80}, 2026-08-08 \\
+\code{mettail-rust} & \code{feature/rholang-mettail-modules} & \code{dd3bc6c}, 2026-10-26 \\
+\code{mettail-rust} & \code{gslt-to-rholang} & \code{9200e31}, 2026-05-14 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{What \code{ca-canary} already has.} It pins \code{rholang-rs} at \code{00708d1}. That
+grammar has \code{where} on receipts, select branches and match cases, the cost membrane
+\code{\{\% P \%\}[s]}, the per-clause signed bind, and \code{foreach}/\code{yield}. The node has
+\code{Receive.condition}, the bind guard, \code{pattern\_guard.rs} and \code{rho-pure-eval}. A
+Boolean \code{where} therefore already parses and gates a COMM on the CA line. Missing are
+Theory and Module declarations, terms of installed theories, and any condition richer than a
+Boolean expression.
+
+\paragraph{What \code{feature/cost-accounted-rho} has.} No Theory parser. Its parser pin is on the
+same line as canary's. Its \code{accounting/oslf.rs} is the resource fragment of OSLF for
+Cost(Rho): formulas over purse supply and demand. It is not the checker for a generated logic. The
+branch merged canary on November 24.
+
+\paragraph{What \code{feature/f1r3lang-mettail-only} has.} Theory and Module declarations, parsed
+by the MeTTaIL-generated parser in \code{mettail-rust} and admitted to the node through a small
+adapter of three files, behind the node feature \code{mettail-frontend}: \path{frontend.rs} (160 lines) and \path{guard.rs} (142 lines) in the interpreter, and \path{runtime/f1r3lang.rs} (618 lines) in the node. It also has the guard substrate, the installed-language service and the
+speculation engine that the checker specification builds on. Four facts limit its direct use.
+
+\begin{enumerate}
+\item It depends by path on sibling checkouts under \code{../mettail-module-dev/}, for the parser
+crates and for \code{mettail-rust}. It does not build from a fresh clone. Its own design document
+says the MeTTaIL snapshot contains unfinished work; whether the pushed \code{dd3bc6c} matches that
+worktree is not known.
+\item It last synchronised with the cost-accounting work on October 16 and is far behind canary.
+\item It selects \code{nightly-2026-09-03}; canary is on \code{nightly-2026-02-09}
+(\S\ref{sec:toolchain}).
+\item It wires the frontend into standalone \code{eval} and the REPL only. Non-standalone startup
+refuses. Nothing is on the deploy, block or replay path.
+\end{enumerate}
+
+\section{Governing documents}
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{0.40\textwidth}L{0.52\textwidth}@{}}
+\toprule
+Document & Role in this plan \\
+\midrule
+\emph{f1r3lang for the working developer}, \path{publications/MeTTaIL4WorkingDev/f1r3lang4dev} &
+the surface syntax to conform to (Phase~2) \\[2pt]
+\emph{Operational Semantics in Logical Form}, \code{publications/oslf} & the construction and the
+adequacy theorem \\[2pt]
+\emph{The OSLF Checker}, \path{publications/oslf/oslf-checker-spec} & requirements, tiers S, E and
+M, order of work O-1 to O-7, tests T-1 to T-13; its numbering is used below \\[2pt]
+Stay: \emph{From Graph-Structured Lambda Theories to Rholang}, \code{mettail-rust} branch
+\code{gslt-to-rholang}, \code{docs/papers} & translation of a finitely presented GSLT (Phase~5) \\[2pt]
+Stay: \path{catamorphism}, \path{dynamically_updated_catamorphism} and \path{complex-graded} in \path{publications/fuzzyware} & weights as a catamorphism with Boolean \code{where} as the 0/1 case; the
+non-negative real and complex instances; adaptation; unitary dilation; Grover and Shor
+(Phase~5) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Decisions of December 10, 2026}
+\label{sec:decisions}
+
+\begin{enumerate}[label=\textbf{P-\arabic*.},leftmargin=2.6em]
+\item \emph{Base.} The branch is cut from \code{ca-canary}. The performance branches reach it by
+synchronisation.
+\item \emph{Target.} Deployment in a shard first; extraction of the runtime from the shard harness
+after every feature is in place.
+\item \emph{Toolchain.} The branch stays on canary's compiler, \code{nightly-2026-02-09}. The
+audited profile in \code{mettail-rust} is re-audited for that compiler (\S\ref{sec:toolchain}).
+\item \emph{Charging.} \code{where} clauses carry membranes (\S\ref{sec:membranes}). This replaces
+the position of the checker specification that guard decision is uncharged.
+\item \emph{Stay's specification.} The four documents in the table above are the ones meant.
+\end{enumerate}
+
+\section{The toolchain}
+\label{sec:toolchain}
+
+The dependence of \code{mettail-rust} on the September compiler is one check. \code{runtime/build.rs}
+compares the compiler's commit hash with a single recorded value and, on a match, sets two
+compile-time flags. The flags enable the checked native hashing and comparison operations, whose
+work bounds were audited against that compiler's standard library. Without the flags the crates
+still compile, and those operations return \code{UnsupportedProfile}: resolving a bound variable
+during preparation, hash-bag and hash-map operations, and checked comparisons. In practice every
+real program is then refused.
+
+The plan re-audits the profile on \code{nightly-2026-02-09} by running the profile-gated suites
+there and records that compiler's commit hash in the build script. The audit procedure was not
+found written down and has to be obtained from its author. The only nightly feature gate found in
+the code is \code{portable\_simd} in the parser generator. \code{mettail-rust} itself selects a
+floating \code{nightly}, so the first task of Phase~0 is a compile-and-test run on the February
+compiler to find anything this reading missed.
+
+\section{Membranes on \texttt{where} clauses}
+\label{sec:membranes}
+
+The normative form is
+\begin{center}
+\code{\{\% for( ptrn <- chan where \{\% cond \%\}[t1] )\{\% P \%\}[t2] \%\}[s]}
+\end{center}
+and it says who pays for what.
+
+\begin{enumerate}[label=\textbf{M-\arabic*.},leftmargin=2.6em]
+\item The seal \code{s} pays the receiver's side of the COMM. The seal \code{t1} pays for deciding
+\code{cond} on a candidate datum. The seal \code{t2} pays for \code{P} after substitution.
+\item An undecorated \code{cond} is charged to the enclosing seal \code{s}, by the rule that
+already governs an undecorated continuation.
+\item A check is charged whether it passes or fails. Work under a membrane is paid as it is done.
+\item When the wallet at \code{t1} cannot pay, the check does not run to a verdict. The guard is
+undecided, the COMM does not commit, and the datum and the continuation rest. No error is raised.
+\item Conditions decided by pattern matching (tiers S and E) are uncharged, as pattern matching is
+today. Conditions that explore rewrites (tier M) are charged one phlo per step explored, as
+speculation charges its sandbox COMMs. This schedule is accepted for now and will be refined.
+\item A verdict is a function of the condition, the datum and the captures. A check is charged
+once for a given triple and its verdict is reused.
+\item Where a check stopped for want of funds is part of the execution trace that validators
+replay.
+\end{enumerate}
+
+\paragraph{The exposure this leaves.} The author of a receive chooses \code{t1} and funds it, so
+loss to failing data is bounded by that funding. Enough failing data empties \code{t1} and the
+receive stops firing until \code{t1} is funded again. The sender is not free: a send with no
+matching receive pays storage from its own seal.
+
+\paragraph{The surface syntax.} In the grammar at \code{00708d1} the guard of a receipt is a
+process, and a membrane is a process form, so \code{where \{\% cond \%\}[t1]} should parse without
+a grammar change. This is to be confirmed by a parser test in Phase~4b. With several groups, each
+group's \code{where} carries its own membrane.
+
+\section{Phases}
+\label{sec:phases}
+
+\subsection*{Phase 0. Reproducible inputs}
+
+No node code changes.
+\begin{itemize}
+\item Compile and test \code{mettail-rust} on \code{nightly-2026-02-09}; re-audit the checked
+profile; record the compiler's commit hash in \code{runtime/build.rs}.
+\item Push the local \code{mettail-rust} worktree and tag one clean revision.
+\item Move its \code{rholang\_ast} adapter from parser revision \code{02cef80} to canary's
+\code{00708d1}, which adds \code{foreach}.
+\item Replace every path dependency with a git revision pin.
+\end{itemize}
+\emph{Exit:} a fresh clone builds \code{-p node --features mettail-frontend} in CI on the February
+compiler, and preparation does not return \code{UnsupportedProfile}.
+
+\subsection*{Phase 1. Branch and adapter}
+
+\begin{itemize}
+\item Cut the branch from \code{ca-canary}. Proposed name: \code{ca/feature-f1r3lang}.
+\item Port the adapter; do not merge \code{feature/f1r3lang-mettail-only}, which would bring a
+stale cost-accounting snapshot with it. The port set is \code{frontend.rs}, \code{guard.rs} with
+its refusal of undecidable guards at normalise and at reduce, \code{runtime/f1r3lang.rs}, the
+feature flag, the dependency-graph gate and the baseline tests.
+\item Re-fit the admission handoff (\code{SignedProcess::metered}, the budget reset) to canary's
+current runtime. This is the main risk of the phase.
+\end{itemize}
+\emph{Exit:} the Regex GSLT fixture passes through \code{node eval}; with the feature off, the
+build behaves as canary does.
+
+\subsection*{Phase 2. Syntax conformance}
+
+\begin{itemize}
+\item Turn every listing in parts 1 and 2 of \emph{f1r3lang for the working developer} into a
+parse-and-elaborate corpus: \code{Theory} with \code{Types}, \code{Terms}, \code{Equations},
+\code{Rewrites} and \code{Options}; parameters and the theory algebra; \code{Replacements}; import
+by URL; \code{where} per group.
+\item Record each failure as a divergence and decide whether the code or the document moves. The
+last commit on the modules branch was still refining rewrite-family syntax.
+\end{itemize}
+\emph{Exit:} every listing parses and elaborates, or is a recorded divergence with a decision.
+
+\subsection*{Phase 3. The checker, off the commit path (O-1 to O-4)}
+
+\begin{itemize}
+\item The \code{Logic} declaration, the label schema table, reactive positions, the generation
+report and the image digest (O-1).
+\item Condition holes in guest templates; tier S for guest theories (O-2).
+\item Enabledness, tier E (O-3).
+\item Enumeration of derivations for context labels; the step relation wired to the successor seam
+for \code{tau}; the standalone checker for \code{Set} (O-4).
+\end{itemize}
+This lands mostly in \code{mettail-rust}. \emph{Exit:} T-5, T-6, T-7, T-9, T-10, T-13.
+
+\subsection*{Phase 4a. Language installation on chain}
+
+\begin{itemize}
+\item A Theory is installed by a deploy. The digests of its parser, semantic and logic images are
+part of the state, and replay reproduces them.
+\item The generated parser runs on the deploy admission path. The parser revision is part of the
+byte identity of a normalised process and is fixed per protocol version.
+\item Remove the refusal of non-standalone startup. The budget binding of the lookahead service
+becomes genesis policy.
+\item Gate all of it on a protocol version.
+\end{itemize}
+\emph{Exit:} on a multi-validator shard, a deploy installs a theory, a later deploy uses it, and a
+node that replays the blocks reaches the same state.
+
+\subsection*{Phase 4b. Membranes on \texttt{where}}
+
+\begin{itemize}
+\item Add the form of \S\ref{sec:membranes} to the elaboration pass as a normative form, with the
+per-group case and the default of M-2.
+\item Give the guard site a cost handle. Charge by M-3 and M-5; stop by M-4; record by M-7.
+\item Define ``charged once'' (M-6) so that a replaying validator can verify it
+(\S\ref{sec:open}, item~1).
+\end{itemize}
+\emph{Exit:} tests for each of M-1 to M-7 on play and on replay, including a receive silenced by
+an emptied \code{t1} and restored by funding it.
+
+\subsection*{Phase 4c. The checker at the commit site (O-5)}
+
+\begin{itemize}
+\item The descriptor \code{mettail-oslf-where/1} carried in \code{Receive.condition} and decided in
+\code{Matcher::check\_commit}.
+\item Limits derived from consensus parameters and the theory's declared \code{Limits}.
+\end{itemize}
+\emph{Exit:} T-1 to T-4 and T-11, run through deploys on a shard.
+
+\subsection*{Phase 5. Stay's specification}
+
+\begin{itemize}
+\item \emph{Crisp.} The translation of a finitely presented GSLT into f1r3lang with crisp
+\code{where} clauses, as a compile target. Tested differentially against the installed-language
+reducer on the same step relation.
+\item \emph{Graded.} \code{Bag}, \code{Dist} and $\mathit{weigh}$ (O-6). Two simulation engines
+behind the \code{sim!} handle, never on the commit path:
+  \begin{itemize}
+  \item non-negative reals: outgoing weights normalised to transition probabilities, with internal
+  and external adaptation;
+  \item complex amplitudes: the weighted rewrite operator, rescaled to a contraction and realised
+  by a unitary dilation with a fresh postselected ancilla per step.
+  \end{itemize}
+\end{itemize}
+\emph{Exit:} the engines reproduce the reference simulations in \code{publications/fuzzyware}
+(\path{gradedsim.py}, \path{forager.py}, \path{dilatesim.py}, \path{shorterm.py} and \path{dualshor.py}) and the Grover encoding of \code{complex-graded}; T-8, T-9, T-12.
+
+\subsection*{Phase 6. Measurement and documents}
+
+\begin{itemize}
+\item Rerun the throughput scaling suite with the feature off and on, to measure the cost of guard
+decision on the COMM path.
+\item Re-anchor the grounding section of the checker specification and the status table of the
+developer document to the new branch.
+\end{itemize}
+
+\subsection*{Phase 7. Extraction}
+
+Extract the runtime from its shard harness for developers who write and test outside it.
+
+\subsection*{Deferred}
+
+O-7, the collection interface over declared monads, waits until \code{foreach} has semantics. The
+parser on canary already accepts \code{foreach}.
+
+\section{Changes forced on the checker specification}
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{0.22\textwidth}L{0.70\textwidth}@{}}
+\toprule
+Item & Change \\
+\midrule
+D-1 & Resolved: the work lands on a branch cut from \code{ca-canary}, not on
+\code{feature/f1r3lang-mettail-only}. \\[2pt]
+D-3, R-LIM-4 & Reversed: guard decision is charged under a membrane, by M-1 to M-7. The limits of
+R-LIM-1 to R-LIM-3 stay; they are what makes an undecided verdict deterministic. \\[2pt]
+Grounding, fact 1 & ``A guard holds no cost-accounting handle'' ceases to be true in Phase~4b. \\[2pt]
+R-INT-2 & Extended: a check that stops for want of funds is undecided and does not commit. \\[2pt]
+R-INT-5 & The per-candidate allowance is joined by the wallet at the condition's seal. \\[2pt]
+R-INT-10 & Narrowed: a check commits no step and leaves the tuple space unchanged, but it debits a
+wallet, so the state hash is no longer unaffected by a check. T-3 changes accordingly. \\[2pt]
+\S Grounding & Re-anchored to the new branch and to the tagged \code{mettail-rust} revision. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Open items}
+\label{sec:open}
+
+\begin{enumerate}
+\item \emph{What ``charged once'' means under replay.} A debit changes a wallet, and a wallet is
+state. Whether a check was already paid for must therefore be something every validator computes
+identically. A cache held outside the state hash cannot carry that fact across a restart or to a
+node that joins later. Two candidates: record the verdict with the resting datum, inside the
+state; or define the charge by the events at which a datum and a receive meet, so that no memory
+is needed. A receive without a join meets each datum once, and the second definition then costs
+nothing extra. Joins re-examine a datum when data arrive on the other channels, and that is the
+case to settle.
+\item \emph{Which verdicts are reused.} $\T$ and $\F$ are reusable. An undecided verdict caused by
+the limits is deterministic and reusable. An undecided verdict caused by an empty wallet must not
+be reused, or funding \code{t1} again would not restore the receive.
+\item \emph{The audit procedure} for the checked profile (\S\ref{sec:toolchain}) is to be obtained
+from its author.
+\item \emph{The local \code{mettail-rust} worktree} is to be compared with \code{dd3bc6c} before
+anything is pinned.
+\item \emph{The remaining decisions of the checker specification} (D-2 surface syntax, D-4
+observation as a boundary, D-5 default observation, D-6 negation of the undecided, D-7 counting
+convention, D-8 existing qualified guards) are unchanged by this plan and still open.
+\end{enumerate}
+
+\end{document}
