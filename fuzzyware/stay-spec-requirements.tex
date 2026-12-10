@@ -1,0 +1,947 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1.05in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[htt]{hyphenat}
+\usepackage{upquote}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+\usepackage[expansion=false]{microtype}
+
+% --- notation -------------------------------------------------------------
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\Rnn}{\mathbb{R}_{\ge 0}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\Hh}{\mathcal{H}}
+\newcommand{\Lhs}{\mathcal{L}}
+\newcommand{\rew}{\leadsto}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% --- sources --------------------------------------------------------------
+\newcommand{\GR}{\textsf{GR}}    % gslt-to-rholang.tex
+\newcommand{\CAT}{\textsf{CAT}}  % catamorphism.tex
+\newcommand{\DYN}{\textsf{DYN}}  % dynamically_updated_catamorphism.tex
+\newcommand{\CG}{\textsf{CG}}    % complex-graded.tex
+\newcommand{\CS}{\textsf{CS}}    % oslf-checker-spec.tex
+\newcommand{\DD}{\textsf{DD4}}   % f1r3lang4dev/part4.tex
+\newcommand{\PC}{\textsf{PC}}    % project constraint
+
+% --- requirements ---------------------------------------------------------
+\newcommand{\must}{\textsc{must}}
+\newcommand{\mustnot}{\textsc{must not}}
+\newcommand{\should}{\textsc{should}}
+\newcommand{\may}{\textsc{may}}
+% \req{id}{statement}{source}
+\newcommand{\req}[3]{\par\smallskip\noindent\textbf{#1.}\ #2\ {\small\color{black!60}[#3]}\par}
+% \qst{id}{question}{source}
+\newcommand{\qst}[3]{\par\smallskip\noindent\textbf{#1.}\ #2\ {\small\color{black!60}[#3]}\par}
+
+\title{\bfseries Requirements from Stay's Four Notes\\[.35em]
+\large The crisp translation, weights as a catamorphism,\\
+and simulation over the non-negative reals and the complex numbers}
+\author{Prepared for L.\ G.\ Meredith and M.\ Stay\\
+\small Project ``f1r3lang on the cost-accounted line'', tranche P5-1 (agent draft)}
+\date{December 10, 2026 --- draft 0.1, for review by M.\ Stay}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Mike Stay's specification of the translation from a finitely presented graph-structured lambda
+theory to an interpreter, and of weighted and adaptive semantics over it, is four short
+mathematical notes. This document restates them as numbered requirements that tranches P5-2 to
+P5-5 can be built and tested against. Each requirement is one testable statement and cites the
+passage it comes from. Nothing has been added to the mathematics. Where a note is silent, or where
+two sources disagree, the point is not resolved here: it is listed in \S\ref{sec:questions} as a
+question for Stay. Two project constraints are carried into the requirements and are marked as
+such wherever they appear. \S\ref{sec:tests} maps the requirements to the Python references in
+\code{publications/fuzzyware}, each of which was read and, where it runs, run.
+\end{abstract}
+
+\tableofcontents
+
+\section{Scope, sources and conventions}
+\label{sec:scope}
+
+\subsection{Sources}
+
+Every citation is to a file at the revision below, by line number of the \LaTeX{} source
+(``ll.'') and, where one exists, by the source's own section or result name.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lL{0.50\textwidth}L{0.30\textwidth}@{}}
+\toprule
+Tag & File & Revision read \\
+\midrule
+\GR  & \path{mettail-rust}: \path{docs/papers/gslt-to-rholang.tex} & branch
+\code{gslt-to-rholang}, \code{9200e31} \\
+\CAT & \path{publications}: \path{fuzzyware/catamorphism.tex} & \code{main}, \code{f3c7bf4} \\
+\DYN & \path{publications}: \path{fuzzyware/dynamically_updated_catamorphism.tex} & \code{main},
+\code{f3c7bf4} \\
+\CG  & \path{publications}: \path{fuzzyware/complex-graded.tex} & \code{main}, \code{f3c7bf4} \\
+\midrule
+\CS  & \path{publications}: \path{oslf/oslf-checker-spec.tex} (draft 0.2) & \code{main},
+\code{f3c7bf4} \\
+\DD  & \path{publications}: \path{MeTTaIL4WorkingDev/f1r3lang4dev/part4.tex} & \code{main},
+\code{f3c7bf4} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The first four are Stay's notes and are the only sources of requirements. \CS{} and \DD{} were
+read for the interfaces the requirements must fit; they are cited where a requirement meets one
+of those interfaces, and where they disagree with a note the disagreement is a question, not a
+requirement.
+
+\subsection{Project constraints}
+
+Two constraints come from the project and not from the notes. They are stated once here and
+referred to as \PC-1 and \PC-2.
+
+\begin{description}[leftmargin=3.2em,style=nextline]
+\item[\PC-1] The translation targets f1r3lang with crisp \code{where} clauses. \GR{} targets
+plain Rholang. By the project decision of 2026-12-10 a \code{where} clause carries cost
+membranes, with normative form
+\begin{center}
+\code{\{\% for( ptrn <- chan where \{\% cond \%\}[t1] )\{\% P \%\}[t2] \%\}[s]}.
+\end{center}
+\item[\PC-2] Graded evaluation is delivered through a \emph{simulation handle} and is never on
+the commit path of a COMM. This agrees with \CS{} R-COL-5 (ll.~541--544), which makes
+$\mathit{weigh}$ the entry point for simulation engines and keeps it off the commit path, and
+with \DD{} (ll.~134--143), which says the graded readings are a separate execution path whose
+output is not a committed state change.
+\end{description}
+
+\subsection{Conventions}
+
+\must, \mustnot, \should\ and \may\ are used in the usual sense. A requirement is identified as
+\textbf{R-}\emph{group}\textbf{-}\emph{n}, in the style of \CS, with four groups:
+\textbf{G} for the crisp translation, \textbf{W} for weights and the catamorphism, \textbf{R}
+for the simulation over $\Rnn$, and \textbf{C} for the simulation over $\C$. A question for Stay
+is \textbf{Q-}\emph{n}.
+
+The strength of a requirement follows the wording of its source. A definition, a construction
+step or an asserted property (``is'', ``we emit'', ``the compiler emits'') is rendered \must. An
+option the source offers (``one may'', ``can'', ``for example'') is rendered \may. The source's
+own ``should'' is rendered \should. No requirement is stronger than its source.
+
+Notation is the sources'. $P$ and $R$ are the objects of processes and rewrites, with source and
+target maps $s,t$ (\CAT). $\Gamma P$ and $\Gamma R$ are the closed processes and closed rewrites
+(\DYN). $\Lhs$, $\kappa$, $\delta$, $\eta$ and $L$ are those of the set automaton (\GR). The
+symbol $\delta$ is also used in \DYN{} for the adaptation map; the group makes clear which is
+meant.
+
+\section{Group G: the crisp translation}
+\label{sec:G}
+
+Source: \GR. The requirements follow the order of the compilation algorithm, \GR{} Algorithm~4.1
+(ll.~652--683).
+
+\subsection{Input and hypotheses}
+
+\req{R-G-1}{The compiler \must\ accept a finite presentation consisting of: a finite set of base
+sorts; a finite ranked alphabet of function symbols, each with a product-shaped profile over
+types closed under products and exponentials and a finite set $\lambda_f$ of well-formedness
+equations; a finite set $E$ of equations with a reduction order $\succ$; a finite set of rewrite
+rules $L_j \rew R_j$; and a finite set of contextual rewrites.}{\GR{} Def.~2.2, ll.~220--332}
+
+\req{R-G-2}{The compiler \must\ accept function symbols with binding positions $\beta_f$, the
+argument at a binding position having type $P \Rightarrow P$.}{\GR{} ll.~339--351}
+
+\req{R-G-3}{The compiler \must\ be total: on every presentation that meets R-G-1 and the
+hypotheses of R-G-4 it terminates and produces a closed program.}{\GR{} ll.~154--156,
+655--657}
+
+\req{R-G-4}{The compiler \must\ orient $E$ by Knuth--Bendix completion under $\succ$ into a
+convergent system $E^{\downarrow}$, and the remaining steps \must\ operate on left-hand sides in
+$E^{\downarrow}$-normal form.}{\GR{} ll.~254--258, 661--666}
+
+\req{R-G-5}{When convergence fails ($E$ is not orientable, or completion does not terminate) the
+compiler \must\ emit a warning and fall back to an interleaved $E$-and-$\mathcal{R}$ rewriting
+strategy. The warning \must\ state that no completeness guarantee is given.}{\GR{}
+ll.~1362--1366}
+
+\req{R-G-6}{When convergence holds and the finite variant property is not established, the
+compiler \should\ restrict to syntactic matching against canonical forms, and \must\ report that
+the resulting interpreter is sound and may miss $E$-equivalent redexes.}{\GR{} ll.~1366--1375}
+
+\req{R-G-7}{The time taken by the compiler \should\ be polynomial in the size of the generated
+set automaton, and the size of the emitted program \should\ be
+$O(|\mathcal{S}|\cdot|\mathbb{F}| + |\mathcal{R}| + |\mathbb{F}|)$ for state set
+$\mathcal{S}$, alphabet $\mathbb{F}$ and rule set $\mathcal{R}$.}{\GR{} ll.~154--156,
+1096--1098}
+
+\subsection{Patterns and the set automaton}
+
+\req{R-G-8}{Each left-hand side \must\ be linearised into a pair $(\ell^{\flat},\kappa_\ell)$:
+$\ell^{\flat}$ replaces every metavariable occurrence by a distinct fresh variable, and the
+sharing constraint $\kappa_\ell$ is the set of position pairs whose leaves carried the same
+metavariable. For the COMM rule of the rho calculus the result \must\ be
+$\kappa = \{(1.1,\,2.1)\}$.}{\GR{} ll.~353--369, 473--494}
+
+\req{R-G-9}{The pattern set $\Lhs$ \must\ contain the linearised left-hand sides of the rewrite
+rules and the per-premise left-hand sides of the contextual rewrites.}{\GR{} ll.~363--367,
+667--669}
+
+\req{R-G-10}{The compiler \must\ build the set automaton $(\mathcal{S}, s_0, L, \delta, \eta)$
+for $\Lhs$ by the derivative construction: the $f$-derivative of a state is the union of its
+unchanged, reduced and fresh goals; the derivative is partitioned into dependency classes; each
+class is lifted by its greatest-common-prefix offset and becomes a state. The initial state is
+$\{\ell@\epsilon \to \ell@\epsilon \mid \ell \in \Lhs\}$ and the empty set is the final
+state.}{\GR{} ll.~395--458}
+
+\req{R-G-11}{The automaton \must\ be built on the linearised patterns only. Sharing constraints
+\mustnot\ influence states or transitions; they \must\ reappear at output, each emitted triple
+being $(\ell, p', \kappa)$ with $\kappa$ re-anchored at the announcement position.}{\GR{}
+ll.~460--471, 819--824}
+
+\req{R-G-12}{Run on a subject term $t$, the automaton \must\ announce every pair $(\ell,p)$ such
+that $\ell$ matches $t$ at $p$, subject to the sharing constraint, and no other pair. This
+\must\ hold for every order in which successor configurations are processed.}{\GR{}
+ll.~373--376, 415--432}
+
+\req{R-G-13}{One run of the automaton on $t$ \must\ inspect each function symbol of $t$ at most
+once.}{\GR{} ll.~131--134, 431--432}
+
+\subsection{The emitted program}
+
+\req{R-G-14}{The emitted program \must\ be a single closed term under one top-level name
+restriction, and \must\ declare three public channels: \code{matches}, on which every match is
+announced; \code{fire}, on which a scheduler instructs the interpreter to fire an announced
+redex; and \code{normalForm}, which receives the final term when no redex remains.}{\GR{}
+ll.~685--709}
+
+\req{R-G-15}{A closed subject term \must\ be encoded on a term channel as a persistent responder
+that replies to a request with the head symbol's canonical name and the names of the channels
+encoding the immediate subterms; a constant replies with its canonical name alone. The encoding
+\must\ be lazy: a subterm's responder is consulted only when a position below it is
+inspected.}{\GR{} Constr.~3.1, ll.~570--594}
+
+\req{R-G-16}{An argument at a binding position \must\ be encoded as a persistent responder that
+takes a fresh bound-name token and a reply channel and returns the encoding of the body opened
+under that token. The matcher \must\ invoke this protocol only at binding positions it
+inspects.}{\GR{} ll.~596--608}
+
+\req{R-G-17}{For each function symbol the program \must\ contain a constructor contract that
+builds a term-channel responder for that symbol. When $\lambda_f$ is non-empty the contract
+\must\ check the inputs against $\lambda_f$ before publishing the term channel and \must\ reply
+with a typing failure if any equation fails. When $\lambda_f$ is empty there is no
+guard.}{\GR{} ll.~713--741}
+
+\req{R-G-18}{The program \must\ contain one traversal contract that takes a term channel and a
+position and replies with the term channel at that position, descending one argument per
+step.}{\GR{} ll.~626--642, 745--764}
+
+\req{R-G-19}{For each non-final state $s$ the program \must\ contain exactly one persistent
+contract on a channel reserved for $s$, receiving configurations $(\tau,p)$. The final state
+\must\ have no contract. Distinct states \must\ have distinct channels.}{\GR{} ll.~545--551,
+612--624, 768--772, 829--831}
+
+\req{R-G-20}{The contract for state $s$, on $(\tau,p)$, \must: compute the inspection position
+$p.L(s)$; obtain the term channel there; read its head symbol $f$; send every element of
+$\eta(s,f)$ on \code{matches} as $(\ell,\, p.p',\, \kappa\langle p.p'\rangle)$; and send
+$(\tau,\, p.p'')$ on the channel of $s'$ for every $(s',p'') \in \delta(s,f)$. It \must\ have a
+case for exactly those $f$ with $\delta(s,f)\cup\eta(s,f)$ non-empty, and \must\ do nothing on
+any other head symbol.}{\GR{} ll.~795--844}
+
+\req{R-G-21}{All announcements and all successor sends of one dispatch \must\ be emitted as one
+parallel composition, with no ordering imposed among them.}{\GR{} ll.~825--827, 845--847;
+Thm.~5.2, ll.~1010--1026}
+
+\req{R-G-22}{The program \must\ contain a normaliser contract that, given a term channel, fires
+$E^{\downarrow}$-redexes until none remain and then signals completion. It \must\ be built from
+the set automaton of the left-hand sides of $E^{\downarrow}$ and the same rewriter as
+$\mathcal{R}$.}{\GR{} ll.~851--873}
+
+\req{R-G-23}{For each rewrite rule the program \must\ contain a fire contract that takes an
+announcement $(\tau,p,\kappa)$ and a completion channel and, in order: checks $\kappa$; if the
+check fails, signals an abort on the completion channel and changes nothing; otherwise extracts
+the substitution of the rule's metavariables from $\tau$ at $p$, builds the right-hand side under
+that substitution on a fresh channel, and splices it into $\tau$ at $p$. When $\kappa$ is empty
+the check \must\ be bypassed.}{\GR{} ll.~822--824, 877--908}
+
+\req{R-G-24}{The constraint check \must\ reply true exactly when every equality item holds in
+the subject. An item is a position pair (from a sharing constraint) or a pair of terms over a
+constructor's inputs (from $\lambda_f$). The items \must\ be checked independently and their
+results joined by conjunction.}{\GR{} ll.~910--932}
+
+\req{R-G-25}{Building a right-hand side \must\ respect binders: a metavariable occurring under a
+binding position is instantiated through the bound-body protocol of R-G-16.}{\GR{}
+ll.~934--942, 1313--1317}
+
+\req{R-G-26}{A contextual rewrite with $k$ premises \must\ fire only when announcements of all
+$k$ premise patterns are present at positions that place them at the $k$ holes of its context
+$K$. The position check \must\ be a finite-state predicate generated from $K$.}{\GR{}
+ll.~944--956}
+
+\req{R-G-27}{The driver \must: build the term channel for the initial term through the
+constructor contracts; normalise it; start the automaton by sending $(\tau_0,\epsilon)$ to the
+initial state's channel; collect announcements into a redex pool; dispatch the corresponding
+fire contract on each instruction received on \code{fire}; restart the automaton on the new term
+after each firing; and, when a full automaton run yields no announcement, send the current term
+on \code{normalForm} and stop.}{\GR{} ll.~960--977}
+
+\req{R-G-28}{The default scheduling policy \must\ forward every announcement as an instruction
+to fire. Other policies \may\ be obtained by filtering or sorting the redex pool and \mustnot\
+require changes to any other emitted contract.}{\GR{} ll.~978--981}
+
+\subsection{Properties of the emitted program}
+
+\req{R-G-29}{(\emph{Correctness}.) For every closed term of the presentation, the emitted
+program \must\ announce exactly the redexes the presentation gives, fire them in an order that
+is sound for the presentation's reduction relation, and continue until a normal form is
+reached. On the presentation with the single rule
+$f(f(\omega_1,\omega_2),\omega_3) \rew f(\omega_1,f(\omega_2,\omega_3))$ and the term
+$f(f(a,a),a)$ it \must\ deliver $f(a,f(a,a))$ on \code{normalForm}.}{\GR{} ll.~157--162,
+1107--1120, 1261--1277}
+
+\req{R-G-30}{(\emph{No scheduling glue}.) The emitted program \mustnot\ contain a centralised
+scheduler or code whose purpose is to order independent work. Announced redexes at pairwise
+non-overlapping positions \must\ be fireable concurrently, each firing using only names it
+allocates itself and the sub-channels at its own position.}{\GR{} Thm.~5.3, ll.~1044--1076;
+Cor.~5.4, ll.~1091--1099}
+
+\req{R-G-31}{The rule set is static: the compiler \may\ require recompilation, including a
+rebuild of the automaton, when a rule is added.}{\GR{} ll.~1347--1354}
+
+\subsection{Project constraint on the target}
+
+\req{R-G-32}{The emitted program \must\ be a f1r3lang program, and every \code{where} clause in
+it \must\ be crisp. Every comprehension it contains \must\ be in the cost-membrane form of
+\PC-1. Which of the conditions in R-G-17, R-G-20, R-G-23, R-G-24 and R-G-26 are to be expressed
+as \code{where} clauses is not determined by any source (Q-\ref{q:where}).}{\PC-1}
+
+\section{Group W: weights and the catamorphism}
+\label{sec:W}
+
+Source: \CAT.
+
+\req{R-W-1}{A weighting \must\ be given by a carrier $\Omega$ of weights and, for each
+constructor of the theory that produces a rewrite, an operation on weights of the corresponding
+arity. The carrier is a parameter: the construction \mustnot\ assume a particular
+$\Omega$.}{\CAT{} ll.~37--46}
+
+\req{R-W-2}{The interpretation \must\ be carried through higher-order arities by cartesian
+closure: a constructor taking an argument of type $R^R$ is interpreted by an operation taking an
+argument in $\Omega^\Omega$, and likewise for products.}{\CAT{} ll.~40--42, 48--54, 62--64}
+
+\req{R-W-3}{The weight of a closed rewrite \must\ be the value obtained by folding the
+constructors and operational rules that build it into the weight operations of R-W-1. In
+particular the weight of a rewrite built by a constructor is the constructor's operation applied
+to the interpretations of its arguments.}{\CAT{} ll.~55--62}
+
+\req{R-W-4}{The weighting \must\ respect the theory: two expressions denoting the same rewrite
+in the theory \must\ receive the same weight.}{\CAT{} ll.~55--58 ($W$ is a structure-preserving
+functor on $\mathcal{T}$)}
+
+\req{R-W-5}{The fold \must\ be defined from the theory's presentation by generators and
+equations. An implementation \mustnot\ claim a weighting for a theory given only as bare data
+without such a presentation.}{\CAT{} ll.~64--68}
+
+\req{R-W-6}{In the internalised form, the expression after \code{where} in a receive \must\ be
+permitted to be $\Omega$-valued, and a match producing bindings $b$ \must\ generate the
+corresponding communication rewrite with weight $g(b)$, where $g$ is the \code{where}
+expression.}{\CAT{} ll.~70--80}
+
+\req{R-W-7}{(\emph{Boolean embedding}.) A Boolean \code{where} clause \must\ be the special case
+in which false has weight $0$ and true has weight $1$. Under this embedding the rewrites of
+non-zero weight \must\ be exactly the communications the crisp clause admits.}{\CAT{}
+ll.~76--82; fits \DD{} Prop.~(Conservativity), ll.~14--19}
+
+\req{R-W-8}{The rule that generates a communication rewrite \must\ also determine that
+rewrite's value under $\omega : R \to \Omega$; the value is part of the rule's output and not a
+separate table.}{\CAT{} ll.~82--88}
+
+\req{R-W-9}{Block syntax \may\ supply lexically scoped weight functions or policies, by which a
+local \code{where} weight is combined with an ambient weight associated with the communication
+rule.}{\CAT{} ll.~88--91}
+
+\req{R-W-10}{Summability \mustnot\ be assumed from the local rules. The conditions
+$\sum_{s(r)=p} w(r) < \infty$ and $\sum_{t(r)=p} w(r) < \infty$ are conditions on admissible
+models, policies or processes, separate from the fold, and an implementation \must\ establish
+the outgoing condition at a process before it normalises there.}{\CAT{} ll.~96--104}
+
+\req{R-W-11}{Where the outgoing condition holds, a stochastic transition system \must\ be
+obtained by normalising the outgoing weights.}{\CAT{} ll.~105--106}
+
+\req{R-W-12}{The evaluation of an $\Omega$-valued clause for any $\Omega$ other than the
+Boolean case \must\ be reached only through the simulation handle and \mustnot\ occur on the
+commit path of a COMM. On the commit path a \code{where} clause is crisp and gates the COMM as
+today.}{\PC-2; \CS{} ll.~536--544; \DD{} ll.~134--143}
+
+\section{Group R: simulation over the non-negative reals}
+\label{sec:R}
+
+Source: \DYN, opening paragraphs and the section ``Nonnegative weights''.
+
+\req{R-R-1}{The simulation state \must\ include a presentation $v \in V$ that determines the
+current interpretation of rewrite constructors, and the simulator \must\ implement the map
+$\delta(v,r) = (w(v,r), \tau(v,r))$ giving the weight of a closed rewrite $r$ under $v$ and the
+presentation to be used after $r$.}{\DYN{} ll.~26--38}
+
+\req{R-R-2}{The weight of a rewrite \must\ be evaluated under a single presentation. The
+presentation \must\ change only between small-step reductions and never during the traversal of
+one rewrite.}{\DYN{} ll.~38--40}
+
+\req{R-R-3}{For a fixed presentation the weighted rewrite operator \must\ be
+\[ A_v(p,q) = \sum_{r : s(r)=p,\, t(r)=q} w(v,r). \]
+Distinct rewrites with the same source and
+target \must\ each contribute (see also Q-\ref{q:mult}).}{\DYN{} ll.~61--67}
+
+\req{R-R-4}{Transition probabilities out of $p$ \must\ be the outgoing weights divided by their
+sum, and \must\ be formed only where local summability, $\sum_{r:s(r)=p} w(v,r) < \infty$,
+holds.}{\DYN{} ll.~68--72}
+
+\req{R-R-5}{The simulator \must\ support \emph{internal} adaptation: the presentation is part
+of the configuration; from $(p,v)$ the rewrite $r$ occurs with probability proportional to
+$w(v,r)$ and produces $(t(r), \tau(v,r))$. The result is a Markov process on
+$\Gamma P \times V$.}{\DYN{} ll.~42--51, 74--80}
+
+\req{R-R-6}{The simulator \must\ support \emph{external} adaptation: a sequence
+$v_0, v_1, \ldots$ is supplied by a control process; one presentation is shared by all branches
+during a step; the distribution evolves as $\mu_{n+1} = K_{v_n}\mu_n$ with $K_{v_n}$ the
+normalised kernel of $v_n$; and the choice of $v_{n+1}$ \mustnot\ depend on which branch was
+taken at step $n$.}{\DYN{} ll.~52--56, 82--92}
+
+\req{R-R-7}{The mode of adaptation, internal or external, \must\ be an explicit parameter of a
+simulation and \mustnot\ be inferred.}{\DYN{} ll.~42--57 (two distinct constructions)}
+
+\req{R-R-8}{A simulation over $\Rnn$ \must\ be run through the simulation handle. It \mustnot\
+commit a step, produce or consume a datum in the live space, or affect the state hash.}{\PC-2;
+\CS{} R-INT-10, ll.~491--493}
+
+\section{Group C: simulation over complex amplitudes}
+\label{sec:C}
+
+Sources: \DYN, section ``Complex amplitudes''; \CG.
+
+\subsection{The operator and its dilation}
+
+\req{R-C-1}{The state space \must\ have one basis vector $|p\rangle$ per closed process, and the
+one-step operator \must\ be $A_v|p\rangle = \sum_{r:s(r)=p} w(v,r)\,|t(r)\rangle$. Amplitudes of
+rewrites with the same source and target \must\ be added before any magnitude is taken.}{\DYN{}
+ll.~96--104; \CG{} ll.~27--38}
+
+\req{R-C-2}{Local summability and boundedness of $A_v$ are separate conditions and \must\ both
+be established before the operator is applied to a state that is not a basis vector.}{\CG{}
+ll.~38--40; \DYN{} l.~104}
+
+\req{R-C-3}{An operator that is not a contraction \must\ be rescaled to $B_v = A_v/\alpha_v$
+with $\alpha_v \ge \|A_v\|$ before dilation.}{\DYN{} ll.~105--106; \CG{} ll.~51--52}
+
+\req{R-C-4}{A contraction $B$ \must\ be implemented by a unitary $U$ on $\Hh \otimes \C^2$ with
+$U(|\psi\rangle\otimes|0\rangle) = B|\psi\rangle\otimes|0\rangle +
+|\eta\rangle\otimes|1\rangle$. The block form
+$\bigl(\begin{smallmatrix} B & (I-BB^*)^{1/2}\\ (I-B^*B)^{1/2} & -B^*\end{smallmatrix}\bigr)$
+is one such $U$ and \may\ be used.}{\DYN{} ll.~106--116; \CG{} ll.~42--50}
+
+\req{R-C-5}{Each step \must\ use a fresh ancillary qubit initialised to $|0\rangle$. After $n$
+steps, projection onto the all-zero ancillary register \must\ give
+$(A_{v_{n-1}}\cdots A_{v_0})/(\alpha_{v_{n-1}}\cdots\alpha_{v_0})\,|\psi_0\rangle$.
+Post-selecting each ancilla after its own step \must\ give the same result.}{\DYN{}
+ll.~118--128; \CG{} ll.~52--55}
+
+\req{R-C-6}{When the weighted operator is already unitary the simulator \must\ take
+$\alpha = 1$ and \mustnot\ introduce an ancilla or a post-selection.}{\DYN{} ll.~131--132;
+\CG{} ll.~55--56}
+
+\subsection{Adaptation}
+
+\req{R-C-7}{Under external adaptation the presentation \must\ remain classical, outside the
+quantum state, and shared by every coherent branch within a step. Rewrites arriving at the same
+process basis vector \must\ interfere regardless of the presentation updates between
+steps.}{\DYN{} ll.~118--120, 128--131}
+
+\req{R-C-8}{Under external adaptation the update of the presentation \mustnot\ depend on which
+coherent rewrite occurred. An update that does so \must\ be expressed as a measurement or other
+branch-distinguishing interaction and reported as one.}{\DYN{} ll.~133--135}
+
+\req{R-C-9}{Under internal adaptation the presentation \must\ be a register with one basis
+state per presentation state, and the one-step operator \must\ be
+$\widetilde A|p,v\rangle = \sum_{r:s(r)=p} w(v,r)\,|t(r),\tau(v,r)\rangle$. It \must\ be
+bounded, rescaled to a contraction and dilated on $\Hh\otimes\Hh_V\otimes\C^2$ with a fresh
+ancilla per small-step reduction. The presentation register and the dilation ancilla \must\ be
+distinct.}{\DYN{} ll.~137--151}
+
+\req{R-C-10}{Under internal adaptation two rewrites $r_1, r_2 : p \rew q$ with amplitudes
+$a_1, a_2$ that update the presentation to $v_1, v_2$ \must\ contribute
+$a_1|q,v_1\rangle + a_2|q,v_2\rangle$: the amplitudes combine to $(a_1+a_2)$ when $v_1 = v_2$,
+and do not interfere on the process register when $v_1$ and $v_2$ are orthogonal.}{\DYN{}
+ll.~153--166}
+
+\req{R-C-11}{If presentation information is later coherently erased so that two branches occupy
+the same total state, their amplitudes \must\ again be added.}{\DYN{} ll.~166--168}
+
+\req{R-C-12}{Presentations that denote the same catamorphism \should\ not be distinguishable in
+the presentation register. An implementation \may\ achieve this by a quotient of $V$ or by
+canonical representatives.}{\DYN{} ll.~170--174}
+
+\subsection{Rules with target-only parameters}
+
+\req{R-C-13}{A rewrite rule \must\ be permitted a parameter ranging over a finite type that is
+not determined by matching the rule's source. The ground instances of the parameter \must\
+generate one outgoing rewrite each, so that a single rule can present a dense operator (see also Q-\ref{q:target}).}{\CG{}
+ll.~109--118}
+
+\subsection{Grover search}
+
+\req{R-C-14}{Given a finite search type $X$ with $N$ closed values, constructor families
+$Q_O, Q_D : X \to P$ and a predicate $f : X \to \{0,1\}$, the simulator \must\ accept the oracle
+rules $o(x) : Q_O(x) \rew Q_D(x)$ with weight $(-1)^{f(x)}$ and the diffusion rules
+$d(x,y) : Q_D(x) \rew Q_O(y)$ with weight $2/N - \delta_{xy}$.}{\CG{} ll.~60--87}
+
+\req{R-C-15}{For the theory of R-C-14 the induced one-step operator on the two sectors \must\
+be $\bigl(\begin{smallmatrix} 0 & D\\ O_f & 0\end{smallmatrix}\bigr)$ with
+$O_f|x\rangle = (-1)^{f(x)}|x\rangle$ and $D = 2|s\rangle\langle s| - I$, where $|s\rangle$ is
+the uniform state. It is unitary, so by R-C-6 no ancilla is used.}{\CG{} ll.~73--77, 88--107,
+120--130}
+
+\req{R-C-16}{Starting in the oracle sector, two small-step reductions \must\ implement one
+Grover iterate, and after the usual number of iterates, about $\frac{\pi}{4}\sqrt{N/M}$ for $M$
+solutions, the probability of observing a solution \must\ be the usual Grover success
+probability.}{\CG{} ll.~130--141}
+
+\req{R-C-17}{The simulator \should\ accept a superposition as the initial state of a
+simulation, and \must\ in any case allow the uniform state to be prepared by rewrite rules when
+$N$ is a power of two.}{\CG{} ll.~141--143}
+
+\subsection{Shor period finding}
+
+\req{R-C-18}{Distinct process families \must\ be usable to mark successive phases of an
+algorithm, so that only the rules of the current phase are enabled.}{\CG{} ll.~156--158}
+
+\req{R-C-19}{With $Q = 2^m$ and basis processes for pairs $(x,z)$, $0 \le x < Q$,
+$0 \le z < N$, the simulator \must\ accept Hadamard rules preparing
+$Q^{-1/2}\sum_x |x\rangle|1\rangle$, and the modular-exponentiation rules
+$m_a(x,z) : Q_M(x,z) \rew Q_F(x,\, z a^x \bmod N)$ with weight $1$. For $a$ invertible modulo
+$N$ the induced operator \must\ be a permutation of the basis and the state after it \must\ be
+$Q^{-1/2}\sum_x |x\rangle|a^x \bmod N\rangle$.}{\CG{} ll.~147--179}
+
+\req{R-C-20}{The simulator \must\ accept the rules
+$q(x,y,z) : Q_F(x,z) \rew Q_R(y,z)$ with weight $Q^{-1/2}\exp(-2\pi i\,xy/Q)$, and the induced
+operator \must\ be $F_Q^{-1}\otimes I$.}{\CG{} ll.~181--195}
+
+\req{R-C-21}{The simulator \must\ report the probability of each value of the first register in
+the final state, as the sum of squared magnitudes over the remaining register.}{\CG{}
+ll.~195--197}
+
+\req{R-C-22}{The simulator \should\ also accept the succinct presentation, in which the Fourier
+rule is decomposed into Hadamard and controlled-phase rule families and modular exponentiation
+into reversible controlled multiplications, and \must\ then give the same first-register
+probabilities as the direct presentation.}{\CG{} ll.~199--206}
+
+\subsection{Project constraint}
+
+\req{R-C-23}{A simulation over $\C$ \must\ be run through the simulation handle and is subject
+to R-R-8 unchanged. No amplitude, ancilla or post-selection is visible to the commit path of a
+COMM.}{\PC-2; \DD{} ll.~134--143}
+
+\section{Tests: the Python references}
+\label{sec:tests}
+
+Each script in \code{publications/fuzzyware} named in the tranche brief was read in full. Four
+were run with Python~3 at revision \code{f3c7bf4}; the fifth does not run. What follows states
+what each computes, as distinct from what its docstring says it is for.
+
+\subsection{What each script computes}
+
+\paragraph{\code{gradedsim.py} (runs).} A state is a dictionary from tuples of bits (``wire
+configurations'') to complex amplitudes. A gadget enumerates the candidates of one receive site
+as bijections between two patterns and two ancilla data, multiplies the incoming amplitude by
+the clause value of the candidate, and adds the product onto the outcome's key. It does not
+build terms, rewrites, a rule set or a presentation $v$; there is no adaptation and no dilation.
+It computes: (i) the quantum Fourier transform assembled from Hadamard, controlled-phase and
+swap gadgets, compared entry by entry with the \emph{forward} transform
+$N^{-1/2}\exp(+2\pi i jk/N)$, worst error $3.8\times 10^{-15}$ at four wires; (ii) an
+interferometer check that is arithmetic on two clause values and does not pass through the
+gadget functions; (iii) an ``interleaving'' figure obtained by multiplying a norm by $n!$, not
+by simulation; (iv) Shor at $N=15$, $a=7$ with four counting and four work wires, giving
+probability $0.25$ at each of $c \in \{0,4,8,12\}$, total $1$, followed by the classical
+continued-fraction step; its modular exponentiation overwrites the work register with
+$a^x \bmod N$ and ignores the register's previous value; (v) a non-unitary filter
+$\mathrm{diag}(1,\varepsilon)$ followed by renormalisation.
+
+\paragraph{\code{forager.py} (runs).} A Monte Carlo simulation of one agent over at most $400$
+encounters. At an encounter where a predicate holds, a race between two branches is resolved
+with probability $w/(w+g)$, where $w$ is $1$ (arm \code{crisp}) or the product of strength and
+confidence of a belief (other arms) and $g = 0.5$. The belief is updated only when the opening
+branch is taken, by a count-based revision. This is a normalised two-way race with a
+branch-dependent update of the weighting state: internal adaptation over $\Rnn$. The weights
+are computed by hand-written code, not by a fold over rewrite constructors. There is no
+external adaptation and no notion of time. The run reproduces the figures quoted in \DD{}
+(ll.~203--206, 213--218, 226--238): for example survival $0.9485$ and terminal holdings
+$3543.7$ for arm \code{pln} in world A over $20{,}000$ lives with seed $0$.
+
+\paragraph{\code{dilatesim.py} (runs).} (1) Builds the block matrix of R-C-4 for the $2\times 2$
+filter $\mathrm{diag}(1,10^{-3})$ and $200$ random $2\times 2$ strict contractions and reports
+$\max|U^*U - I| = 2.2\times 10^{-15}$; it also reports that the top-left block of $U$ equals
+the contraction, which holds by construction since the block is copied in. (2) A table of
+success probabilities and expected retries computed from a closed-form per-wire factor, not
+from a simulated run. (3) Arithmetic on two amplitudes with and without a distinguishing label.
+(4) A $2\times 4$ matrix for a site that re-emits its input, with $MM^* = I$. It does not
+compose steps, so it does not test the product formula of R-C-5, and it has no presentation.
+
+\paragraph{\code{shorterm.py} (runs).} Emits, as text, a graded-rholang term for Shor at
+$N=15$, $a=7$ from a gate list, and checks that running the same gate list through
+\code{gradedsim}'s gadgets gives the same distribution as \code{gradedsim.shor} (deviation $0$;
+the two paths call the same functions). It checks a repeated-squaring routine against Python's
+\code{pow}. The emitted term is not parsed or executed by anything in the repository. Its
+syntax uses \code{\&} joins and bracketed crisp guards multiplied by scalars, and is not in the
+cost-membrane form of \PC-1.
+
+\paragraph{\code{dualshor.py} (does not run).} It imports a module \code{dualrail} that is not
+in the repository on any of its five branches (\code{main}, \code{unitary}, \code{hypercube},
+\code{costacc-review}, \code{feedback/cost-accounting}); the run stops with
+\code{ModuleNotFoundError}. \path{fuzzyware/split-plan.md} (l.~100) lists \code{dualrail.py},
+\code{contention.py} and \code{collision.py} as files shipped with one of the notes; none is
+present under those names (the directory has a \code{collide.py}, which was not read). From reading alone: it would realise each gate through functions of the missing
+module, run the same Shor circuit, and compare with \code{gradedsim.shor}. Nothing it computes
+could be verified.
+
+\subsection{Map from requirements to references}
+
+``Direct'' means the script computes the quantity the requirement constrains, so a new
+implementation can be compared with it number for number. ``Indirect'' means the script
+computes a related quantity under a different formulation. ``None'' means no script in the set
+exercises the requirement.
+
+\begin{longtable}{@{}L{0.17\textwidth}L{0.24\textwidth}L{0.50\textwidth}@{}}
+\toprule
+Requirement & Reference & Use as a test, and its limit \\
+\midrule
+\endhead
+R-G-1 to R-G-32 & none & No script concerns the crisp translation. The worked example of
+\GR{} \S6 (R-G-29) and the COMM pipeline (R-G-8) are the only fixtures the sources supply. \\[2pt]
+R-W-1 to R-W-5 & none & No script folds weights over rewrite constructors; every script
+supplies weights by hand-written functions. \\[2pt]
+R-W-6, R-W-8 & \code{gradedsim.py}: gadget functions; \code{forager.py}: \code{live} &
+Indirect. Both evaluate a clause once per candidate and use the value as the candidate's
+weight. Neither goes through a \code{where} clause evaluator. \\[2pt]
+R-W-7 & \code{forager.py}: arm \code{crisp}; \code{gradedsim.py}: \code{swap\_clause},
+\code{cphase\_clause} & Indirect. Clauses returning only $0$ or $1$ behave as guards: a
+candidate of weight $0$ is skipped. No script compares a graded run with a crisp run of the
+same program. \\[2pt]
+R-W-9 & none & \\[2pt]
+R-W-10, R-W-11 & \code{forager.py}: the race $w/(w+g)$ & Direct for normalisation over two
+outgoing weights. Summability is trivial there and is not tested. \\[2pt]
+R-R-1, R-R-2, R-R-5 & \code{forager.py}: \code{Belief.revise}, \code{live},
+\code{belief\_trace} & Direct, for one program. The belief trace (strength, confidence, power,
+$\Pr[\text{open}]$ after openings 1, 2, 3, 5) is a deterministic function of the outcome
+sequence and can be compared exactly. The survival and holdings figures depend on Python's
+generator and can be compared only statistically. \\[2pt]
+R-R-3 & none & No script has two rewrites with the same source and target over $\Rnn$. \\[2pt]
+R-R-4 & \code{forager.py} & As R-W-11. \\[2pt]
+R-R-6, R-R-7 & none & No script implements external adaptation. \\[2pt]
+R-C-1 & \code{gradedsim.py}: \code{one\_qubit\_gadget}, \code{two\_qubit\_gadget} & Direct for
+the addition of amplitudes on a common outcome, over bit tuples in place of processes. \\[2pt]
+R-C-2, R-C-3 & \code{dilatesim.py}: \code{exp1\_dilation} & Indirect. Random matrices are
+divided by a bound on their norm before dilation. No script computes or checks $\|A\|$ for an
+operator induced by rules. \\[2pt]
+R-C-4 & \code{dilatesim.py}: \code{julia\_halmos}, \code{exp1\_dilation} & Direct, at dimension
+$2$: $\max|U^*U - I| \le 2.2\times10^{-15}$ over $201$ cases. \\[2pt]
+R-C-5 & \code{dilatesim.py}: \code{exp2\_retry\_cost} & Indirect: closed-form success
+probabilities for one circuit. The product formula over several steps is not computed. \\[2pt]
+R-C-6 & \code{gradedsim.py}: \code{shor}, \code{qft\_matrix\_check} & Direct: unitary circuits
+run with no ancilla and total probability $1.000000000000$. \\[2pt]
+R-C-7 to R-C-12 & \code{dilatesim.py}: \code{exp3\_inert\_herald} & Indirect, for R-C-10 only:
+two amplitudes add when their labels coincide and do not when they differ. No script has a
+presentation, classical or quantum. \\[2pt]
+R-C-13 to R-C-17 & none & No script implements Grover search or a rule with a target-only
+parameter. \\[2pt]
+R-C-18 & \code{shorterm.py}: emitted term & Indirect: the emitted text stages the circuit by
+giving each wire a fresh channel per stage. The text is not executed. \\[2pt]
+R-C-19 & \code{gradedsim.py}: \code{shor}; \code{shorterm.py}: \code{modexp\_reference} &
+Indirect. The Hadamard layer and the state after exponentiation agree with R-C-19 when the work
+register starts at $1$. The script's exponentiation is not the permutation
+$z \mapsto z a^x \bmod N$ (Q-\ref{q:modexp}). \\[2pt]
+R-C-20 & \code{gradedsim.py}: \code{qft\_matrix\_check} & Indirect. The script verifies the
+forward transform from a gate decomposition; the requirement is the inverse transform as one
+dense rule (Q-\ref{q:qft}). \\[2pt]
+R-C-21 & \code{gradedsim.py}: \code{marginal}, \code{shor} & Direct: $0.25$ at each of
+$c\in\{0,4,8,12\}$ for $N=15$, $a=7$, $Q=16$. \\[2pt]
+R-C-22 & \code{gradedsim.py}: \code{qft}, \code{shor}; \code{shorterm.py}; \code{dualshor.py}
+& Direct for the Fourier decomposition (\code{gradedsim}). \code{dualshor.py} cannot be used
+until \code{dualrail.py} is supplied. No script decomposes modular exponentiation into
+controlled multiplications. \\[2pt]
+R-W-12, R-R-8, R-C-23 & none & Project constraints; to be tested against the node (state hash
+unchanged by a simulation), as \CS{} T-3 does for a failing guard. \\
+\bottomrule
+\end{longtable}
+
+The scripts were written as companions to the graded-\code{where} notes in the same directory,
+which formulate the semantics through candidates at a receive site. Stay's notes formulate it
+through a quiver of rewrites with a weight on each. The table treats a candidate as a rewrite.
+Whether that identification is the intended one is Q-\ref{q:candidates}.
+
+\section{Questions for Stay}
+\label{sec:questions}
+
+Each question records a point on which a source is silent or two sources disagree. None has
+been resolved in the requirements above.
+
+\subsection{The crisp translation}
+
+\begin{enumerate}[label=\textbf{Q-\arabic*.},ref=\arabic*,leftmargin=2.8em]
+
+\item \label{q:where}\emph{Where the crisp \code{where} clauses go.} \GR{} targets plain Rholang
+and expresses every condition by \code{match} or by a Boolean reply from \code{checkConstraint}
+(ll.~538--543, 884--903). \PC-1 retargets to f1r3lang with crisp \code{where} clauses. No source
+says which conditions become \code{where} clauses: the sharing check of the fire contract, the
+well-formedness guard of a constructor, the head-symbol dispatch of a state contract, the
+position gate of a contextual join, or none of them. Is the retargeting meant to change the
+structure of the emitted program, or only its surface?
+
+\item \emph{Equality of term channels.} The constraint check compares two sub-channels and
+``succeeds iff $c_i \equiv c'_i$ as quoted processes'' (\GR{} ll.~924--927, 1301--1304). By
+Construction~3.1 each subterm is encoded behind its own restricted name (ll.~578--586), so two
+occurrences of the same subterm that were built separately have distinct channels. What is
+compared: the channel names, or the terms behind them, and if the latter by what procedure,
+given that R-G-13 forbids a second inspection?
+
+\item \emph{Announcement position after lifting.} A state emits $(\ell,p')$ and the match is
+announced at $p.p'$ (\GR{} ll.~421--423, 808--811). In the worked example the state reached
+with pointer $[1]$ announces the root match: the narrative gives the announcement as
+$(L_1,[\,])$ (ll.~1269--1270) and the listing sends \code{(@"L\_1", p)} with \code{p} equal to
+$[1]$ (l.~1207). Positions are sequences of positive integers (ll.~384--385), so no $p'$ gives
+$[1].p' = [\,]$. How is an announcement above the current pointer expressed?
+
+\item \emph{Shape of an announcement.} The emission rule sends triples
+$(\ell, p, \kappa)$ (\GR{} ll.~808--811) and the fire contract receives $(\tau,p,\kappa)$
+(l.~884). Theorem~5.2, the worked example and its driver use pairs, and the example's fire
+contract takes $(\tau,p)$ (ll.~1017, 1207, 1226, 1252). Is the pair form a permitted
+optimisation for syntactically linear left-hand sides, or an abbreviation?
+
+\item \emph{``At most once'' or ``exactly once''.} The abstract and the worked example say each
+function symbol is inspected exactly once per redex search (\GR{} ll.~106--107, 1278); the body
+says at most once (ll.~133--134, 431--432). R-G-13 takes the weaker. Which is intended, and is
+the count per automaton run or per fired redex?
+
+\item \emph{What \code{splice} does.} \code{splice} ``replaces the sub-channel of $\tau$ at $p$
+by the new channel'' (\GR{} ll.~1318--1320). Term channels are persistent responders with fixed
+replies (ll.~576--585), and at $p = \epsilon$ there is no parent to update. Does \code{splice}
+rebuild the path from the root and return a new root on \code{done}, or is the encoding meant to
+be mutable? The example driver restarts on the original $\tau_0$ after a firing
+(ll.~1251--1254).
+
+\item \emph{Stale and duplicate announcements.} The driver pools announcements and restarts the
+automaton after each firing (\GR{} ll.~968--974). After a firing, pooled announcements that
+overlap the rewritten position may no longer be redexes, and the restarted run announces again
+the redexes that survive. Are pooled announcements discarded on a firing? How is overlap
+detected for the parallel firing of Theorem~5.3, which assumes pairwise non-overlapping
+positions (ll.~1056--1061)?
+
+\item \emph{Detecting the end of a run.} The driver acts ``when \code{matches} reports empty
+after a full automaton run'' (\GR{} ll.~975--976). No emitted contract signals that a run is
+complete, and Corollary~5.4 excludes scheduling code. How is quiescence of an asynchronous run
+detected?
+
+\item \emph{The normaliser.} Its body is omitted (\GR{} ll.~864--873). Its comment says redexes
+are fired innermost-first; the driver's default policy is any order (ll.~978--981). The text
+says normalisation is interleaved with $\mathcal{R}$-rewriting in the driver, and the driver's
+steps normalise only the initial term (ll.~965, 971). Is the term re-normalised after each
+firing, and is innermost-first required for $E^{\downarrow}$?
+
+\item \emph{Premises that are metavariables.} A contextual rewrite's premise patterns are put
+in $\Lhs$ and matched by the automaton (\GR{} ll.~949--950). The congruence rules of the
+shipped theories have the form \code{if S \textasciitilde> T then (C S) \textasciitilde> (C T)}
+(\CS{} ll.~161--164), whose premise pattern is a bare metavariable; metavariables are excluded
+from sub-patterns (\GR{} ll.~382--383). The (Context) clause requires the premise to be a
+member of the reduction relation (ll.~315--326), which is more than a match of its left-hand
+side. How is such a rule compiled, and where does the premise's right-hand side come from?
+
+\item \emph{Checking the hypotheses.} Definition~2.2 requires convergence and the finite
+variant property (\GR{} ll.~254--272); \S7.3 describes behaviour when either fails
+(ll.~1358--1375). Is the compiler to decide the finite variant property, to accept a
+declaration, or to recognise the classes named in \CS{} R-GEN-6 (free,
+associative--commutative, with or without unit; ll.~226--231)? Is rejection an acceptable
+alternative to the fallback of R-G-5?
+
+\item \emph{Size of the automaton.} R-G-7 bounds the compiler by the size of the automaton
+(\GR{} ll.~154--156). No source bounds the automaton by the presentation. Is a limit on the
+number of states required, and what is the compiler to do on reaching it?
+
+\item \label{q:mult}\emph{Relation or quiver.} \GR{} takes the reduction relation as a subobject
+$R \hookrightarrow P\times P$ (ll.~213--214) and identifies a redex by rule and position
+(ll.~693--695). \CAT{} takes $R$ as an object with $s,t : R \to P$ (ll.~20--24), and \DYN{}
+relies on distinct rewrites with the same source and target (ll.~103--104). \CS{} R-SEM-3
+identifies a derivation by rule, position and substitution modulo the equations, with bag
+multiplicity (ll.~332--336). Must the crisp translation preserve the multiplicity of rewrites,
+for instance two substitutions at one rule and position under associativity and commutativity?
+
+\item \label{q:target}\emph{Target-only parameters in the crisp translation.} \CG{} uses a rule
+with a parameter not determined by its source (ll.~115--118). In \GR{} the fire contract obtains
+its substitution from the subject alone (ll.~890--892). Is such a rule admitted by \GR's
+Definition~2.2, and if so how are its instances announced and fired?
+
+\end{enumerate}
+
+\subsection{Weights and the catamorphism}
+
+\begin{enumerate}[resume*]
+
+\item \label{q:algebra}\emph{What $\Omega$ must be.} \CAT{} lets $\Omega$ be any set (l.~42);
+its summability conditions need sums and an order (ll.~98--103); \DYN{} takes a rig
+(ll.~28--29); \DD{} asks for a commutative semiring (ll.~27--31); \CS{} R-COL-1 asks for a
+positive commutative monoid with exact arithmetic (ll.~503--506). $\C$ is not positive, and
+weights such as $Q^{-1/2}$ are not rational. Which structure is required of $\Omega$ at each
+level, and is the simulation handle meant to go through $\mathit{weigh}$ (\CS{} R-COL-5,
+R-COL-6), whose pair $(w_\top, w_\top + w_?)$ relies on positivity, or through a separate
+interface?
+
+\item \emph{Weights of rewrites that are not communications.} \CAT{} internalises the weight of
+a communication rewrite in its \code{where} clause (ll.~76--80) and folds all other rewrite
+constructors through operations on weights (ll.~59--64). No source gives the operation for a
+contextual rewrite or for parallel composition of rewrites. Is the weight of a step in context
+the weight of the inner step, and what is the weight of a rule with no \code{where} clause?
+
+\item \emph{Combining local and ambient weights.} The combination is given only as ``for
+example multiplicatively'' (\CAT{} ll.~88--91). Is the operator fixed by $\Omega$, declared by
+the block, or free? What is the block syntax?
+
+\item \emph{The incoming sum.} \CAT{} requires both the outgoing and the incoming sums to be
+finite (ll.~98--103); only the outgoing sum is used, for normalisation (ll.~105--106), and
+\DYN{} assumes only the outgoing one over $\Rnn$ (ll.~68--70). Where is the incoming condition
+needed, and must the simulator check it?
+
+\item \emph{Zero total weight.} No source says what the stochastic system does at a process
+whose outgoing weights sum to zero while rewrites of weight zero exist. \CS{} R-COL-2 makes a
+thresholded modality false when the divisor is zero (ll.~524--527). Is such a process terminal?
+
+\item \label{q:candidates}\emph{Candidates and rewrites.} The references and \DD{} count one
+weighted alternative per candidate, a way of assigning data to patterns (\DD{} ll.~81--85). The
+notes count one per closed rewrite (\DYN{} l.~28). \CS{} leaves the counting convention open
+(D-7, ll.~727--730). Is a candidate a closed rewrite, so that the two counts agree?
+
+\end{enumerate}
+
+\subsection{Simulation over the non-negative reals}
+
+\begin{enumerate}[resume*]
+
+\item \emph{Time.} \DYN{} normalises weights into the probabilities of a discrete-step chain
+(ll.~68--80). \DD{} reads the weights as rates whose total fixes a waiting time, the Gillespie
+construction (ll.~115--118). Is the simulation a jump chain, a continuous-time process, or
+either by choice?
+
+\item \emph{Samples or distributions.} Internal adaptation is described as a Markov process
+(\DYN{} ll.~74--76) and external adaptation by the evolution of a distribution $\mu_n$
+(ll.~84--88). Is the handle to return sampled trajectories, the exact distribution, or both, and
+for sampling is a seeded, reproducible generator required? No source mentions one; \CS{}
+R-SEM-11 excludes floating-point arithmetic from verdicts (ll.~403--406) and does not address
+simulation.
+
+\item \emph{The language $V$ and the map $\tau$.} $V$ is ``a presentation language for
+admissible weighting catamorphisms'' (\DYN{} ll.~29--30). No source gives its syntax, says
+which presentations are admissible, or says how $\tau(v,r)$ is written by a programmer. Is the
+presentation the ambient policy block of \CAT{} (ll.~88--91)? In the forager reference the
+adaptive state is a datum on a channel, updated by the continuation.
+
+\item \emph{The external controller.} $v_{n+1}$ is chosen by ``a separate classical control
+process'' independently of the branch taken (\DYN{} ll.~55--56, 82--84). May it depend on the
+distribution $\mu_n$, on $n$ alone, or on aggregate observations, and how is it supplied to the
+handle?
+
+\end{enumerate}
+
+\subsection{Simulation over complex amplitudes}
+
+\begin{enumerate}[resume*]
+
+\item \emph{Obtaining the bound.} R-C-3 needs $\alpha_v \ge \|A_v\|$. No source says how it is
+obtained: computed on the reachable fragment, declared, or derived from the rules. \DD{} fences
+the complex reading to a finite, contractive, staged fragment (ll.~270--284); is contractivity
+to be required, making $\alpha = 1$ always?
+
+\item \emph{Reporting post-selection.} The post-selected branch has norm below one (\DYN{}
+ll.~121--127). Is the handle to return the unnormalised branch with its success probability, or
+a renormalised state? \DD{} names free post-selection as a hazard (ll.~273--275).
+
+\item \emph{Partial overlap of presentation states.} The presentation register has orthonormal
+basis states $|v\rangle$ (\DYN{} ll.~137--138), under which distinct presentations have overlap
+zero; the text then scales interference by $\langle v_2|v_1\rangle$ ``more generally''
+(ll.~165--166). When is the overlap strictly between $0$ and $1$?
+
+\item \emph{Deciding equivalence of presentations.} R-C-12 identifies presentations that denote
+the same catamorphism (\DYN{} ll.~170--174). That equivalence is not decidable for an arbitrary
+presentation language. Are canonical representatives required of $V$, or is syntactic identity
+acceptable with the loss of interference reported?
+
+\item \emph{Measurement.} \CG{} ends each algorithm with a measurement (ll.~140--141,
+195--196). No source says whether measurement is a rewrite of the theory, an operation of the
+handle, or outside both.
+
+\item \emph{The initial superposition.} The uniform state ``may be taken as the initial state
+of the semantics'' (\CG{} ll.~141--143). Is a superposition a permitted input to the handle, or
+must every run start from one closed process?
+
+\item \emph{Arithmetic.} No source fixes the representation of amplitudes. The references use
+floating point with a cut-off of $10^{-15}$ below which an amplitude is dropped. Is exact
+arithmetic in a cyclotomic field required, and if not, what tolerance defines agreement with a
+reference and is dropping small amplitudes permitted?
+
+\item \label{q:qft}\emph{Direction of the transform.} R-C-20 is the inverse transform, with
+exponent $-2\pi i\,xy/Q$ (\CG{} ll.~187--193). The reference \code{gradedsim.py} assembles and
+verifies the forward transform. The first-register distribution for period finding is the same
+at $N = 15$. Is the reference acceptable as a test of R-C-21 and R-C-22, and is a separate
+reference wanted for R-C-20?
+
+\item \label{q:modexp}\emph{Modular exponentiation in the reference.} \CG{} specifies the
+permutation $(x,z) \mapsto (x, z a^x \bmod N)$ (ll.~164--175). \code{gradedsim.py} and
+\code{shorterm.py} overwrite the work register with $a^x \bmod N$, discarding its contents;
+the two agree only on the initial value $z = 1$. Should the reference be changed to the
+permutation?
+
+\item \emph{Missing references.} \code{dualshor.py} cannot run without \code{dualrail.py},
+which is absent from the repository. No reference exists for Grover search (R-C-14 to R-C-17),
+for a target-only parameter (R-C-13), for external adaptation (R-R-6, R-C-7, R-C-8), for a
+quantum presentation register (R-C-9 to R-C-12) or for the multi-step dilation formula
+(R-C-5). Are references for these to be written as part of P5-2 to P5-5, and by whom?
+
+\end{enumerate}
+
+\section{Questions for the project}
+\label{sec:project}
+
+These arise from the project constraints and not from Stay's notes. They are recorded so that
+they are not answered by default in a later tranche.
+
+\begin{enumerate}[label=\textbf{QP-\arabic*.},ref=\arabic*,leftmargin=3.2em]
+\item \emph{Cost annotations in the emitted program.} \PC-1 requires each emitted
+comprehension to carry membranes \code{[t1]}, \code{[t2]} and \code{[s]}. \GR{} has no notion of
+cost. The assignment of these annotations by the compiler touches charging and is not decided
+here.
+\item \emph{The simulation handle.} \PC-2 names a simulation handle. \CS{} specifies
+$\mathit{weigh}$ (R-COL-5) and a fold (R-COL-6) for positive, exact weight types. Whether the
+handle of \PC-2 is $\mathit{weigh}$, an extension of it, or a separate interface is an
+interface between tranches and depends on Q-\ref{q:algebra}.
+\item \emph{Authority.} \CS{} R-INT-8 requires the \code{Reduce} right to check a modality
+(ll.~480--483). No source says what right a simulation requires.
+\end{enumerate}
+
+\section{Summary of counts}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Group & Requirements & Of which project constraints \\
+\midrule
+G: crisp translation & 32 & R-G-32 \\
+W: weights and the catamorphism & 12 & R-W-12 \\
+R: simulation over $\Rnn$ & 8 & R-R-8 \\
+C: simulation over $\C$ & 23 & R-C-23 \\
+\midrule
+Questions for Stay & 34 & \\
+Questions for the project & 3 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
