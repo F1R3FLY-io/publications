@@ -1,0 +1,632 @@
+% !TEX program = xelatex
+% Hard forks as shard succession -- F1R3FLY.io research note
+%
+% Build (black brand surface, the default):
+%   latexmk -xelatex hard-forks-bulk-import.tex
+% Build (white print surface):
+%   latexmk -xelatex -jobname=hard-forks-bulk-import-light \
+%     -usepretex='\def\forcelight{}' hard-forks-bulk-import.tex
+%
+% Brand system: F1R3FLY brand kit 1.5 (f1r3fly-brand-portal).
+% Fonts in ./fonts and logos in ./logos are copied from that repository.
+
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[letterpaper,left=0.95in,right=0.95in,top=1.0in,bottom=1.05in,
+            footskip=0.5in]{geometry}
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{tabularx,booktabs,array,colortbl}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage{fancyvrb}
+\usepackage[most]{tcolorbox}
+\usepackage{ragged2e}
+\usepackage[hidelinks]{hyperref}
+
+% ------------------------------------------------------------------ surface
+\newif\iflightsurface
+\ifdefined\forcelight \lightsurfacetrue \else \lightsurfacefalse \fi
+
+\definecolor{ffblack}{HTML}{000000}
+\definecolor{ffwhite}{HTML}{FFFFFF}
+\definecolor{ffyellow}{HTML}{F3D630}
+\definecolor{ffsky}{HTML}{3FA9F5}
+\definecolor{ffgrayA}{HTML}{C5C5C5}
+\definecolor{ffgrayB}{HTML}{959595}
+\definecolor{ffgrayC}{HTML}{3F3F3F}
+\definecolor{ffgrayD}{HTML}{1E1E1E}
+\definecolor{ffgrayE}{HTML}{E8E8E8}
+\definecolor{ffskydark}{HTML}{00528C}
+
+\iflightsurface
+  \colorlet{surface}{ffwhite}
+  \colorlet{ink}{ffblack}
+  \colorlet{accent}{ffblack}
+  \colorlet{accenttwo}{ffskydark}
+  \colorlet{muted}{ffgrayC}
+  \colorlet{panel}{ffwhite}
+  \colorlet{panelrule}{ffgrayB}
+  \colorlet{tablerule}{ffgrayB}
+  \newcommand{\fflogo}{logos/ff.io-logo-wide-circle-color-transp-light.pdf}
+\else
+  \colorlet{surface}{ffblack}
+  \colorlet{ink}{ffwhite}
+  \colorlet{accent}{ffyellow}
+  \colorlet{accenttwo}{ffsky}
+  \colorlet{muted}{ffgrayA}
+  \colorlet{panel}{ffgrayD}
+  \colorlet{panelrule}{ffgrayC}
+  \colorlet{tablerule}{ffgrayB}
+  \newcommand{\fflogo}{logos/ff.io-logo-wide-color-transp-dark.pdf}
+\fi
+\pagecolor{surface}
+\color{ink}
+
+% -------------------------------------------------------------------- fonts
+\defaultfontfeatures{Ligatures=TeX}
+\setmainfont{SourceSans3}[
+  Path=fonts/, Extension=.ttf,
+  UprightFont=*-400, BoldFont=*-700,
+  ItalicFont=*-400, ItalicFeatures={FakeSlant=0.16},
+  BoldItalicFont=*-700, BoldItalicFeatures={FakeSlant=0.16}]
+\newfontfamily\headfont{LeagueSpartan}[
+  Path=fonts/, Extension=.ttf,
+  UprightFont=*-Regular, BoldFont=*-Bold]
+\newfontfamily\headsemi{LeagueSpartan-SemiBold}[Path=fonts/, Extension=.ttf]
+\newfontfamily\headlight{LeagueSpartan-Light}[Path=fonts/, Extension=.ttf]
+\setmonofont{DejaVu Sans Mono}[Scale=0.82]
+\setmathfont{Latin Modern Math}[Scale=MatchLowercase]
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\caps}[1]{{\addfontfeatures{LetterSpace=10}\MakeUppercase{#1}}}
+
+% ------------------------------------------------------------ brand devices
+\newcommand{\gradrule}[1][\linewidth]{%
+  \par\noindent
+  \begin{tikzpicture}
+    \shade[left color=ffyellow,right color=ffsky] (0,0) rectangle (#1,0.5pt);
+  \end{tikzpicture}\par}
+
+\titleformat{\section}
+  {\headsemi\fontsize{14}{18}\selectfont\color{ink}}
+  {{\color{accent}\thesection}}{0.7em}{}
+\titlespacing*{\section}{0pt}{2.0\baselineskip}{0.75\baselineskip}
+\titleformat{\subsection}[runin]
+  {\headfont\bfseries\normalsize\color{accent}}
+  {}{0pt}{}[\quad]
+\titlespacing*{\subsection}{0pt}{1.0\baselineskip}{0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[L]{\headfont\bfseries\fontsize{7}{9}\selectfont\color{muted}\thepage}
+\fancyfoot[R]{\headfont\bfseries\fontsize{7}{9}\selectfont\color{muted}%
+  © F1R3FLY.IO, 2026. All Rights Reserved \ | \ December 14, 2026}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6\baselineskip}
+\linespread{1.08}
+\setlist{leftmargin=1.4em,itemsep=0.25\baselineskip,topsep=0.25\baselineskip,
+         parsep=0pt}
+\setlist[enumerate]{label={\color{accent}\bfseries\arabic*.}}
+\setlist[itemize]{label={\color{accent}\rule[0.25ex]{0.35em}{0.35em}}}
+
+\arrayrulecolor{tablerule}
+\renewcommand{\arraystretch}{1.3}
+\newcolumntype{L}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{P}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcommand{\colhead}[1]{{\headfont\bfseries\small\color{accent}#1}}
+
+\newtcolorbox{panelbox}[1][]{enhanced,breakable,colback=panel,colframe=panelrule,
+  boxrule=0.5pt,arc=3pt,left=9pt,right=9pt,top=7pt,bottom=7pt,
+  coltext=ink,before skip=0.9\baselineskip,after skip=0.9\baselineskip,#1}
+
+\newcommand{\change}[2]{%
+  \par\vspace{0.55\baselineskip}%
+  {\headfont\bfseries\color{accent}#1\quad}{\headfont\bfseries #2}\par
+  \vspace{-0.35\baselineskip}}
+\newcommand{\lead}[1]{{\bfseries\color{ink}#1}}
+
+\hypersetup{pdftitle={Hard forks as shard succession},
+            pdfauthor={L. G. Meredith, F1R3FLY.io}}
+
+% ===========================================================================
+\begin{document}
+
+\thispagestyle{fancy}
+\includegraphics[height=0.52in]{\fflogo}
+
+\vspace{0.55in}
+{\headfont\bfseries\small\color{accent}\caps{Research note}\par}
+\vspace{0.12in}
+{\headfont\bfseries\fontsize{24}{30}\selectfont\caps{Hard forks as shard succession}\par}
+\vspace{0.06in}
+{\headlight\fontsize{14}{18}\selectfont
+ Specializing bulk import to the finalization fringe\par}
+\vspace{0.10in}
+\gradrule
+\vspace{0.10in}
+{\small\color{muted}L. G. Meredith \quad·\quad F1R3FLY.io \quad·\quad
+ Draft 1 \quad·\quad December 14, 2026\par}
+
+\vspace{0.25in}
+
+\section*{Summary}
+
+A protocol version tells a node which rules it runs. It does not make one shard
+the successor of another. This note treats a hard fork as \emph{shard
+succession}: a new shard is launched whose genesis state is the image of the old
+shard's last finalized state under a published, deterministic translation.
+
+The bulk import protocol specified in \code{docs/bulk-io.md} already supplies
+most of the machinery: a hashed source, a built-in versioned transformer, an
+expected result root, and independent re-derivation by every validator. We list
+ten changes that specialize it to import a finalization fringe. Two requirements
+fall outside it. The old validators must sign the terminal fringe, and that
+signing code has to ship in the release \emph{before} the fork. When a fork
+changes the cryptographic suite, keys need a succession path that is collected
+before the cut.
+
+Section~\ref{sec:need} states what a fork needs beyond a version number.
+Section~\ref{sec:today} recalls the bulk import protocol.
+Section~\ref{sec:changes} gives the proposed changes, and
+Sections~\ref{sec:procedure} to~\ref{sec:open} give the procedure, the
+translation obligations, the order of work and the questions still open.
+
+% ---------------------------------------------------------------------------
+\section{Setting}\label{sec:setting}
+
+F1R3Node is software that others deploy to run their own shards. There is no
+single chain whose history every release must carry. A shard is cheap to stand
+up, and several design positions already taken point the same way:
+
+\begin{itemize}
+\item \lead{Shard-wide parameters are chosen at launch.} Protocol~6 mode, the
+  resource policy and the search caps are fixed in genesis, not set per node.
+\item \lead{Nothing behind the finalization fringe is needed.} A node syncs from
+  finalized state and never from genesis.
+\item \lead{REV is conserved.} It is minted only at genesis, from
+  \code{wallets.txt} and \code{bonds.txt}.
+\item \lead{The cryptographic suite is a parameter.} No design decision may
+  depend on which library supplies it.
+\end{itemize}
+
+Taken together these say that an incompatible change does not need to be
+activated inside a running shard. The new rules can start in a new shard, and
+the old shard's state can be carried across. The advantage is concrete: a node
+binary needs a \emph{reader} for the old format, not a second execution path for
+the old rules. The cost is equally concrete: the new shard has a new identity
+and new block hashes, so everything that makes it the successor has to be
+supplied explicitly.
+
+% ---------------------------------------------------------------------------
+\section{What a fork needs beyond a version}\label{sec:need}
+
+Write $S$ for the old shard's last finalized state, with state root $r$ in block
+$b^{*}$. Write $\tau$ for the translation and $G=\tau(S)$ for the new shard's
+initial state, with root $r'$. Eight requirements follow.
+
+\begin{enumerate}
+\item \lead{A terminal fringe.} The old shard designates $b^{*}$ as its last
+  finalized block. Nothing after it is carried over.
+\item \lead{A succession certificate.} More than two thirds of the old shard's
+  stake sign the succession tuple
+  \[(\textit{shard}_{\mathrm{old}},\; b^{*},\; r,\; h_{\tau},\; r',\;
+  \textit{shard}_{\mathrm{new}}),\]
+  where $h_{\tau}$ is the identity hash of the translation. This has the same shape as an epoch handoff of the validator set.
+  A joining node can verify across the fork without trusting whoever ran the
+  import, and the canonical successor is identifiable if a minority keeps the old
+  shard running.
+\item \lead{A shard identity bound into signatures.} A deploy signed for the old
+  shard must not replay on the new one.
+\item \lead{A deterministic, published translation.} Anyone holding $S$ can
+  recompute $G$ and check $r'$.
+\item \lead{Conservation.} Total REV in $G$ equals total REV in $S$, wallets
+  plus bonds.
+\item \lead{Genesis by reference.} The new genesis commits to $r'$ and does not
+  contain the data. Otherwise a large shard produces a huge genesis block and
+  nodes are back to syncing from genesis.
+\item \lead{Rules for state that does not translate mechanically.} Section
+  \ref{sec:obligations} lists the categories.
+\item \lead{Key succession.} If the fork changes the signature suite, wallets
+  and bonds held under old keys need a path to new keys.
+\end{enumerate}
+
+Two further points are matters of policy more than mechanism. First, a fork
+should be distinguished from a hook update: anything the genesis multisig can
+change through hooks or the resource policy does not need a new shard, and the
+version should name only changes to state-transition semantics or to encodings.
+Second, the whole procedure must be rehearsable against a live snapshot, because
+the operators running it are not the authors of the node.
+
+\begin{panelbox}
+\lead{What is already in the node.} Three of these have support today, checked
+against the \code{feature/bulk-io} branch. \code{DeployData} carries a
+\code{shardId} inside the signed payload and block validation rejects deploys for
+another shard, so requirement~3 is met by giving the new shard a new identifier.
+The block header carries a \code{version}. The \code{rspace++} crate has
+\code{RSpaceExporter} and \code{RSpaceImporter} traits, with
+\code{validate\_state\_items}, which the engine's last-finalized-state requesters
+use to move a tuplespace by root. The genesis ceremony
+(\code{approve\_block\_protocol.rs}) already collects a configured number of
+validator approvals over a candidate genesis block.
+\end{panelbox}
+
+% ---------------------------------------------------------------------------
+\section{The bulk import protocol today}\label{sec:today}
+
+The protocol moves a large external dataset into the consensus filesystem as one
+committed tree. The slow work runs outside consensus; only three calls are
+deploys.
+
+\begin{enumerate}
+\item \lead{Stage.} A validator submits a stage deploy carrying the manifest:
+  the source's Merkle root, the transformer, the target namespace and, for a
+  delta, the base root.
+\item \lead{Prepare and attest.} Each validator fetches the source, verifies it
+  by hash, runs the transform and seals a result tree. It then submits an attest
+  deploy naming the result root it obtained.
+\item \lead{Commit.} The \code{BulkIo} contract checks that every active bonded
+  validator attested the same root, that the namespace root still equals the
+  base root, and that the stage has not expired. It calls the commit native,
+  which swaps the staged tree into the namespace and records one
+  \code{WalOp::BulkApply} entry.
+\end{enumerate}
+
+The properties that matter here are these. Transformers are built in and
+versioned; the only one is \code{tabular/1}, and its identity hash includes the
+crate version, so validators on different builds produce different roots and
+cannot commit. Sources are one CSV or JSON Lines file. Results land under a
+consensus directory entry named \code{bulk-import} that ordinary deploys can read
+but not write. Rejected rows are written to a \code{REJECTS} file. A
+\code{PROVENANCE} file records the stage, source root, manifest hash, adapter,
+transformer, base root and counts. An export carries the tree, the result root
+and a block hash, and \code{verify-export} checks the tree against the root; a
+proof that the root sits inside a block was deferred. A joining validator
+rebuilds the tree from the source with \code{bulk-io prepare -{}-expect-root}
+before applying the WAL.
+
+% ---------------------------------------------------------------------------
+\section{Specializing it to the finalization fringe}\label{sec:changes}
+
+The table sets each element of the protocol beside its role in a succession.
+The ten proposed changes follow.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}P{1.45in}LL@{}}
+\toprule
+\colhead{element} & \colhead{bulk import today} & \colhead{fringe import} \\
+\midrule
+Source & One CSV or JSON Lines file, verified by Merkle root &
+  The old tuplespace at the finalized root $r$; the root is the source hash \\
+Transformer & \code{tabular/1} & \code{state/}$m$\code{-to-}$n$, one per
+  version pair \\
+Target & File tree under \code{bulk-import} & The live tuplespace, plus the
+  consensus file bundle \\
+Agreement & Stage, attest and commit deploys; unanimity of bonded validators &
+  Genesis approval of a block that commits to $r'$ \\
+Rejects & Logged in \code{REJECTS} & Fatal \\
+Access & Declared fresh in the manifest & Preserved from the old state \\
+Provenance & \code{PROVENANCE} file in the tree & Succession record in genesis,
+  with the certificate \\
+Joiners & Re-derive from the source & Sync $G$ by root $r'$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\change{C1}{Run the import at genesis}
+The commit checks unanimity against the proof-of-stake contract's bonds. In a
+fork the bonds are part of what is being imported, so the check has nothing to
+stand on. Importing REV after launch would also break the rule that REV is
+minted only at genesis. We propose that validators run the transform offline,
+that the candidate genesis block commits to $r'$, and that the existing genesis
+approval plays the role of attestation. The stage, attest and commit deploys are
+not used. The \code{bulk-io} agent gains a \code{succeed} command that produces
+the genesis inputs.
+
+\change{C2}{Add a tuplespace source adapter}
+The current adapters read one file. A fringe import reads the old history trie at
+root $r$: data, continuations and joins at their channels. We propose an adapter
+\code{rspace-fringe/1} built on \code{RSpaceExporter}. Because the trie is
+content-addressed, the source root in the manifest is $r$ itself and no separate
+hashing pass is needed.
+
+\change{C3}{Add a state transformer per version pair}
+\code{state/}$m$\code{-to-}$n$ sits beside \code{tabular/1} and follows the same
+discipline: built in, no user code, identity hash over name, version and crate
+version. That hash is $h_{\tau}$ in the certificate. The identity transformer
+\code{state/}$n$\code{-to-}$n$ is worth shipping first, since it exercises the
+whole path and gives a shard a way to relaunch with new launch-time parameters
+and no format change.
+
+\change{C4}{Add a tuplespace target}
+The implemented protocol writes only to the consensus filesystem. The design
+document allowed a channel target; the conservative implementation left it out.
+A fringe import needs it: the transformer's output is a set of history items
+that \code{RSpaceImporter} loads and \code{validate\_state\_items} checks
+against $r'$. Existing consensus file trees, earlier bulk imports among them,
+carry across by their own result roots and are provisioned in the genesis file
+bundle. That depends on the bundle reaching production genesis, which the
+\code{feature/bulk-io} branch records as open work.
+
+\change{C5}{Make the finality proof mandatory}
+\code{EXPORT.json} carries a block hash and nothing that shows the block is
+final. For succession the export must carry $b^{*}$ and the finality evidence
+for it, and the old validators must sign the succession tuple of
+Section~\ref{sec:need}. This signature cannot be replaced by anything the new
+shard does, and the code that produces it belongs to the \emph{old} shard. A
+release that might ever be forked from has to contain it already.
+
+\change{C6}{Preserve authority instead of assigning it}
+A data import declares a fresh owner, capabilities and guards, with deny as the
+default. A fringe import must do the opposite and leave every existing authority
+relation intact. Unforgeable names and seals are kept byte for byte when their
+representation is unchanged. When it changes, for instance a wider digest under
+a new suite, each name $n$ is mapped to
+$H_{\mathrm{new}}(\texttt{"succession"} \,\|\, \textit{shard}_{\mathrm{old}}
+\,\|\, n)$ and the map is applied uniformly, inside quoted processes as well.
+The map must be injective on the names present in $S$; the transformer checks
+this and fails otherwise.
+
+\change{C7}{Treat any reject as fatal and check conservation}
+A reject log suits tabular data. In a fork a rejected item is lost state, so the
+transformer aborts on the first one. It also sums REV over wallets and bond
+channels before and after and fails unless the totals are equal. Both checks are
+part of $\tau$, so they are covered by $h_{\tau}$.
+
+\change{C8}{Let joiners sync by root}
+Re-deriving the result from the source would make every future validator of the
+new shard depend on the old shard's state, which contradicts the fringe
+principle. After the ceremony a joiner fetches $G$ by $r'$ through the
+last-finalized-state path. The old state is needed only until genesis is
+approved, and by auditors afterwards.
+
+\change{C9}{Stream the transform}
+\code{tabular/1} holds the dataset in memory, and the file-operation caps
+(64~MiB per operation, 65{,}536 entries) were sized for single files. A whole
+state exceeds both. The transformer should traverse the source trie and emit
+target items in bounded memory. The external sort already planned for the
+OpenStreetMap import serves the same purpose.
+
+\change{C10}{Record the succession in genesis}
+The provenance record becomes a succession record held in the new genesis:
+$\textit{shard}_{\mathrm{old}}$, $b^{*}$, $r$, $h_{\tau}$, the manifest hash,
+$r'$ and the certificate. A contract can read it, and so can a parent shard.
+
+\begin{panelbox}[breakable=false]
+\lead{Illustrative succession manifest.} The concrete syntax is not fixed.
+\vspace{-0.3\baselineskip}
+\begin{Verbatim}[fontsize=\small]
+{
+  "version": 2,
+  "succession": {
+    "fromShard": "acme-main",   "toShard": "acme-main-2",
+    "terminalBlock": "<block hash>",
+    "source": { "format": "rspace-fringe/1", "root": "<state root r>" },
+    "transform": "state/6-to-7",
+    "expectResultRoot": "<state root r'>",
+    "rejects": "fatal",
+    "invariants": ["rev-conserved", "names-injective"],
+    "inFlightDeploys": "drop",
+    "keyClaims": "<root of the claim set, or null>"
+  }
+}
+\end{Verbatim}
+\end{panelbox}
+
+% ---------------------------------------------------------------------------
+\section{The succession procedure}\label{sec:procedure}
+
+\begin{center}
+\begin{tikzpicture}[
+  font=\small, >={Stealth[length=5pt]},
+  box/.style={draw=panelrule, fill=panel, rounded corners=3pt, line width=0.5pt,
+              text=ink, align=center, inner sep=6pt, minimum height=0.62in,
+              text width=1.22in, execute at begin node={\hyphenpenalty=10000 \exhyphenpenalty=10000 }},
+  lane/.style={font=\headfont\bfseries\footnotesize, text=accent},
+  arr/.style={->, line width=0.6pt, draw=ink}]
+  \node[box] (halt) {Declare terminal block $b^{*}$};
+  \node[box, right=0.26in of halt] (exp) {Export state at root $r$};
+  \node[box, right=0.26in of exp] (sign) {Sign the succession tuple};
+  \node[box, below=0.62in of exp] (tr) {Each validator runs $\tau$, obtains $r'$};
+  \node[box, right=0.26in of tr] (gen) {Approve genesis committing to $r'$};
+  \node[box, right=0.26in of gen] (run) {New shard runs; joiners sync by $r'$};
+  \draw[arr] (halt) -- (exp);
+  \draw[arr] (exp) -- (tr);
+  \draw[arr] (tr) -- (gen);
+  \draw[arr] (gen) -- (run);
+  \draw[arr] (tr.north east) -- (sign.south west);
+  \draw[arr] (sign) -- (gen);
+  \node[lane, anchor=south west] at ($(halt.north west)+(0,0.08in)$)
+    {\caps{old shard}};
+  \node[lane, anchor=south west] at ($(halt.west |- tr.north)+(0,0.08in)$)
+    {\caps{new shard}};
+\end{tikzpicture}
+\end{center}
+
+\begin{enumerate}
+\item \lead{Rehearse.} Operators run export, translate and launch against a
+  recent finalized snapshot and compare roots. This can be repeated as often as
+  needed and touches neither shard.
+\item \lead{Collect key claims,} if the suite changes
+  (Section~\ref{sec:keys}). The claim set is closed before the terminal block.
+\item \lead{Declare the terminal block.} The old shard stops accepting deploys
+  and finalizes $b^{*}$.
+\item \lead{Export and translate.} Each validator exports the state at $r$ and
+  runs $\tau$. A validator that does not obtain the published $r'$ stops and
+  reports; it does not sign.
+\item \lead{Sign the succession tuple} with old-shard keys. Signatures from more
+  than two thirds of stake form the certificate.
+\item \lead{Approve genesis.} The candidate genesis block commits to $r'$ and
+  holds the succession record. Validators approve it through the existing
+  ceremony.
+\item \lead{Run.} The new shard starts from $G$. Joining nodes sync by $r'$. The
+  old shard's data can roll off to slower storage.
+\end{enumerate}
+
+Step~4 comes before step~5 on purpose. A validator signs $r'$ only after
+computing it, so the certificate attests to the translation and not merely to
+the terminal block.
+
+% ---------------------------------------------------------------------------
+\section{Translation obligations}\label{sec:obligations}
+
+Most of a state translates item by item. The categories below need a stated
+rule, and each rule is part of $\tau$.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}P{1.55in}L@{}}
+\toprule
+\colhead{category} & \colhead{proposed rule} \\
+\midrule
+Data, continuations and joins at channels &
+  Re-encode in the new record format. Channel identity follows the name map of
+  change C6. \\
+Stored continuations and contracts &
+  Re-elaborate into the new normative forms. Each keeps its seal, so the party
+  that paid for a firing before the fork pays after it. \\
+REV stacks and bond channels &
+  Carried cell for cell. Covered by the conservation check. \\
+Pending unbondings and unexecuted slashing evidence &
+  Carried as state where the new rules can execute them. Evidence the new rules
+  cannot interpret blocks the fork until it is resolved on the old shard. \\
+Deploys in flight at the cut &
+  Dropped. They were signed for the old shard identifier and are invalid on the
+  new one. Clients resubmit. \\
+Repeat-deploy set &
+  Not carried. The new shard identifier makes old deploys invalid, so the set
+  has nothing left to exclude. \\
+State keyed to block height &
+  The new shard's block numbers continue from $b^{*}$, so validity windows and
+  contracts that read the block number keep their meaning. \\
+Consensus file trees &
+  Carried by result root and provisioned in the genesis file bundle. \\
+Oracular (node-local) files &
+  Outside consensus, so outside $\tau$. Each operator migrates them, as with any
+  node-local data. \\
+Hooks and the resource policy &
+  Carried unless the new genesis sets them explicitly. Any difference is listed
+  in the succession manifest. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------------
+\section{Key succession}\label{sec:keys}
+
+When a fork replaces the signature suite, a wallet or bond controlled by an
+old-suite key has to end up controlled by a new-suite key. The claim is a
+statement ``old key $k$ is succeeded by new key $k'$'', signed by $k$. Two
+constraints shape it.
+
+\begin{itemize}
+\item \lead{Claims are collected on the old shard, before the terminal block.}
+  Once the old suite is treated as breakable, a signature under it proves
+  nothing, so a claim made after the cut could be forged. The claim set is
+  ordinary state at $b^{*}$, and its root is named in the succession manifest.
+\item \lead{Unclaimed keys need a stated outcome.} The options are to carry them
+  under the old suite for a bounded period, which keeps the old verifier in the
+  new binary, or to hold their balances behind a slower recovery procedure
+  governed by the hook authority. Section~\ref{sec:open} lists this as open.
+\end{itemize}
+
+Derived wallet addresses change with the key, so the name map of change C6 and
+the key map are applied together. This is the case where launching a new shard
+is most clearly simpler than an in-place upgrade: a running shard would need
+both suites live in consensus for the whole transition.
+
+% ---------------------------------------------------------------------------
+\section{Shards that reference other shards}\label{sec:multi}
+
+A succession changes the shard identifier and every block hash. Clients, bridges
+and other shards that pin either one have to follow the certificate. For a child
+shard, the parent should hold a first-class record that the child was succeeded
+and by which shard, so that references through the parent resolve to the
+successor. The succession record in the child's genesis (change C10) is the
+evidence the parent verifies. A parent's own succession carries its children's
+records across as ordinary state.
+
+% ---------------------------------------------------------------------------
+\section{Order of work}\label{sec:work}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}P{0.3in}P{2.0in}LP{0.95in}@{}}
+\toprule
+& \colhead{item} & \colhead{content} & \colhead{depends on} \\
+\midrule
+W1 & Succession contracts & Tuple, certificate and manifest formats; the
+  genesis succession record & none \\
+W2 & Terminal block and signing on the old side & Stop accepting deploys,
+  finalize $b^{*}$, sign the tuple (C5) & W1 \\
+W3 & Tuplespace source adapter & \code{rspace-fringe/1} (C2), streaming (C9) &
+  W1 \\
+W4 & Tuplespace target & History items to \code{RSpaceImporter} (C4) & W1 \\
+W5 & Identity transformer & \code{state/}$n$\code{-to-}$n$ with the reject and
+  conservation checks (C3, C7) & W3, W4 \\
+W6 & Genesis driver & \code{bulk-io succeed}; genesis commits to $r'$ (C1, C10)
+  & W4 \\
+W7 & Joiner sync by root & Confirm the last-finalized-state path serves $G$ (C8)
+  & W6 \\
+W8 & Rehearsal harness & Export, translate, launch, compare on a three-validator
+  local shard & W5, W6 \\
+W9 & Name and key maps & C6 and Section~\ref{sec:keys} & W5 \\
+W10 & First real transformer & The first version pair that needs one & W8, W9 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+W2, W3 and W4 can proceed concurrently once the formats in W1 are fixed. W2 is
+the only item with a deadline of its own: it must be in a release before any
+shard running that release can be succeeded.
+
+% ---------------------------------------------------------------------------
+\section{Open questions}\label{sec:open}
+
+\begin{enumerate}
+\item \lead{Quorum on the new side.} Bulk import requires unanimity because the
+  commit native verifies the swap. Genesis approval takes a configured count. Is
+  more than two thirds of carried stake sufficient for the new genesis, matching
+  the certificate?
+\item \lead{Validators that do not sign.} Do their bonds carry into the new
+  shard as bonded stake, as unbonded balances, or not until they sign?
+\item \lead{How the old shard stops.} A terminal contract that refuses further
+  blocks, or only the certificate naming $b^{*}$? The first is cleaner and the
+  second needs no cooperation from a stalled shard.
+\item \lead{A stalled old shard.} If the old shard cannot finalize a new block,
+  can succession proceed from its last finalized block with signatures collected
+  out of band?
+\item \lead{Unclaimed keys} after a suite change: bounded carry-over under the
+  old verifier, or recovery through the hook authority.
+\item \lead{Block numbering.} Continuing from $b^{*}$ keeps height-keyed state
+  meaningful. Restarting at zero is simpler for tooling. This note proposes
+  continuing.
+\item \lead{Where the translation is specified.} One document per version pair
+  in the node repository, with test vectors, is the minimum for others to audit
+  it.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\section*{Basis}
+
+{\small\color{muted}\RaggedRight\sloppy
+The description of bulk import follows \code{docs/bulk-io.md} on the
+\code{feature/bulk-io} branch of \code{F1R3FLY-io/f1r3node-rust} (commit
+\code{d3ff236}, October~10, 2026) and the design document ``Bulk import and
+export for the F1R3Node shard'' of the same date. Statements about the node in
+the panel of Section~\ref{sec:need} were checked against that branch:
+the \code{DeployData} and \code{Header} types in \code{casper\_message.rs}, block
+validation in \code{validate.rs}, the state exporter and importer under
+\code{rspace++}, and the engine directory of \code{casper}. The current \code{dev} branch and the
+cost-accounting and crypto-suite branches were not re-read for this draft.
+Everything labelled C1 to C10 and W1 to W10 is a proposal.\par}
+
+\end{document}
