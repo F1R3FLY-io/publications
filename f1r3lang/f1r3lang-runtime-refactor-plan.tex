@@ -1,0 +1,369 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,frame=single,framesep=4pt,xleftmargin=6pt,xrightmargin=6pt}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newenvironment{milestone}[2]{\subsection{#1: #2}\begin{description}[style=nextline,leftmargin=1.2em,itemsep=4pt]}{\end{description}}
+\sloppy
+
+\title{\textbf{f1r3lang runtime, cost harness, consensus harness}\\[4pt]
+\large Development plan for the first refactor after the f1r3lang-on-CA handoff}
+\author{Prepared for L.\,G. Meredith, F1R3FLY.io}
+\date{Draft 3 \quad 19 December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The refactor turns one node into three profiles of f1r3lang, which a programmer meets in order:
+\begin{enumerate}
+\item \textbf{Language.} f1r3lang with no cost-accounting syntax, for getting a feel for the DDL and the CFL. It runs standalone and embeds in any Rust program.
+\item \textbf{Cost.} The same language with cost syntax and a ledger, but no fault tolerance, for debugging an algorithm from the point of view of cost.
+\item \textbf{Shard.} The cost-accounted language under a consensus mechanism chosen to fit the domain. In this refactor the only mechanism is CBC Casper.
+\end{enumerate}
+The plan has seven milestones, M0 to M6. Each one names the use case that justifies it and the checks that sign it off.
+
+Three findings from the review shape the plan.
+
+\begin{enumerate}
+\item \textbf{The crates already point the right way, but the interpreter crate is not small.} \code{casper} depends on \code{rholang}, and \code{rholang} never depends on \code{casper}. The work for goal 1 is removal, not inversion: of the interpreter crate's 105{,}000 source lines, 46{,}000 are file I/O, and the crate links LMDB, gRPC types, an HTTP client and three LLM services.
+\item \textbf{The design already makes the three profiles a progression.} Undecorated code is shorthand for code sealed by its deployer. So a program written in the language profile is a valid cost-profile program in which one wallet pays for everything, and a cost-profile program deploys to a shard as written. The plan makes this \emph{progression property} the main sign-off of M2, M3 and M5: a programmer moving up a profile never rewrites what already works.
+\item \textbf{A consensus harness is already designed in the repository.} \code{docs/designs/replication-boundary.md} defines the lifecycle and semantic traits, the execution port, and a coalition structure in Gabbay's vocabulary. None of it is implemented on \code{ca-canary}. M4 and M5 implement that design on the cost-accounted line instead of starting a new one.
+\end{enumerate}
+
+Section~\ref{sec:beyond} sketches the second refactor (Casanova, Cordial Miners) and the Gabbay research track, so that this refactor leaves the right seams for them. They are not scheduled here.
+
+\section{What was reviewed, and what was not}
+
+\begin{itemize}
+\item \textbf{Branches.} \code{ca-canary} (81eb0e3) and \code{ca-release} (65c4aba), both of 19 December. Their trees are identical today. \code{f1r3lang-ca/integration} (1d177f1) was read in most detail, because it is \code{ca-canary} plus the five sessions' work.
+\item \textbf{Sessions.} The Manager and Agents A to D, from their summaries and latest turns, plus the recorded rulings of 10 to 19 December. The full transcripts were not re-read.
+\item \textbf{Documents in the repository.} The replication boundary design, the cost-accounting direction plan, the verification-tier document, and the Casanova, Cordial Miners and semitopology glossaries.
+\item \textbf{Not done.} Nothing was built or run for this plan. Line counts and dependency lists come from reading the tree. Line counts are from the integration branch.
+\end{itemize}
+
+\section{Findings}
+
+\subsection{State of the branches}
+
+\begin{itemize}
+\item \textbf{Integration is behind \code{ca-canary}.} Since integration was cut, \code{ca-canary} has changed the tuple space's history and cold-store collection, the block API and the validation worker. Integration must be brought up to date before it is a base for anything.
+\item \textbf{Two compilers.} \code{ca-canary} pins \code{nightly-2026-02-09}. Integration builds on stable 1.97.0, by the ruling of 11 December. The refactor needs one (ruling D-2).
+\item \textbf{\code{ca-canary} takes a sync from \code{dev} almost daily.} There are nine \code{ca/sync-dev-*} branches. A refactor that moves tens of thousands of lines will conflict with every sync unless the moves are scripted and can be re-run (section~\ref{sec:risks}).
+\item \textbf{Handoff is not yet reached.} As of this morning Session C's replay walk is not on integration, the gate branch (G-1) and the checker (O-5) are unmerged, and the wildcard sort rule is open.
+\end{itemize}
+
+\subsection{The runtime (goal 1)}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lrY@{}}
+\toprule
+Part of the \code{rholang} crate & Lines & Belongs in a standalone runtime? \\
+\midrule
+\code{io/} (file I/O, write-ahead log, snapshots) & 45{,}780 & No. Host service. \\
+\code{compiler/} (normalizer, sort check, theory check) & 14{,}848 & Yes. \\
+\code{reduce.rs} & 8{,}981 & Yes. \\
+\code{accounting/} & 7{,}146 & Split by D-1. \\
+\code{matcher/}, \code{substitute.rs}, \code{guard.rs}, OSLF, DDL & about 9{,}000 & Yes. \\
+OpenAI, Ollama and ChromaDB services & 1{,}725 & No. Host service. \\
+\code{system\_processes.rs}, \code{rho\_runtime.rs} & 5{,}368 & Split: registry of processes yes, vault and node processes no. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+\item \textbf{An in-memory store exists.} \code{InMemoryStoreManager} is in \code{rspace++}. The \code{rholang-cli} binary does not use it: it opens LMDB in a temporary directory.
+\item \textbf{One dependency points the wrong way.} \code{models} depends on \code{rspace++} for two imports (a hash function and the exporter type), and \code{models} also carries the gRPC and OpenAPI libraries. Every embedder would inherit both.
+\item \textbf{The f1r3lang features are behind one feature flag.} \code{f1r3lang-ddl} pulls five crates from \code{mettail-rust} by commit hash, and the parser comes from \code{rholang-rs} by commit hash. A standalone library therefore spans three repositories.
+\item \textbf{Deep terms overflow small stacks.} Session B found that dropping a deeply nested \code{Par} recurses once per level. In a node this is a known issue. In a library it is a crash in someone else's program.
+\end{itemize}
+
+\subsection{Cost accounting (goal 2)}
+
+\begin{itemize}
+\item \textbf{The reducer holds a concrete cost manager.} \code{DebruijnInterpreter} has a field of type \code{CostManager}, and about 165 lines of \code{reduce.rs} touch it.
+\item \textbf{Much of the state is ambient.} The current seal, the firing membrane, the guard budget and the search charge live in task-local variables, in \code{rholang} (\code{seal.rs}, \code{membrane.rs}, \code{guard.rs}, \code{charging\_rspace.rs}) and in \code{rspace++} (\code{search\_charge.rs}, \code{operation\_context.rs}).
+\item \textbf{The tuple space knows about charging.} The \code{Match} trait carries \code{guard\_budget} and \code{guard\_charge}, and \code{rspace++} has its own guard pass.
+\item \textbf{A metering trait exists but is barely used.} \code{accounting/noop.rs} defines \code{Metering} with a no-op implementation. One call site uses it, for file I/O handlers.
+\item \textbf{Funding and settlement live in the consensus crate.} \code{casper/src/rust/v6} (about 12{,}000 lines) holds the gate, settlement, the concurrent executor, conservation and price next to evidence, slashing and proposal. \code{casper} imports \code{accounting::rev\_stack} directly in more than a dozen places.
+\end{itemize}
+
+\subsection{Consensus (goal 3)}
+
+\begin{itemize}
+\item \textbf{The boundary design.} \code{replication-boundary.md} (draft, decisions D1 to D7 of October) defines \code{ConsensusAdapter} (lifecycle), \code{ReplicationMedium} (order, finality, membership), an \code{ExecutionPort} with \code{play}, \code{replay} and \code{merge}, and a migration order in eight steps. It names CBC Casper, Casanova and Cordial Miners as mechanisms, and binds one mechanism per shard for the shard's life.
+\item \textbf{Its first step is not on the CA line.} The design says the lifecycle layer is PR \#651, in review against \code{dev}. No such code is on \code{ca-canary} or \code{dev} today.
+\item \textbf{Execution glue sits in \code{casper}.} \code{casper/rholang/runtime.rs}, \code{replay\_runtime.rs}, \code{util/rholang/runtime\_manager.rs} and \code{interpreter\_util.rs} are execution code that takes Casper types.
+\item \textbf{Gabbay's framework is present as vocabulary only.} The design's section~16 states each mechanism's quorum rule as actionable coalitions and proposes a \code{CoalitionStructure} type. \code{docs/semitopology} cites the two semitopology papers. It does not cite the three-valued logic papers that the ultimate vision rests on (section~\ref{sec:beyond}).
+\item \textbf{A policy in the repository points the other way from the vision.} \code{docs/cbc-verification-tiers.md} says Rust is the only executable and that the proof assistant does not extract it. Building a mechanism from its proof changes that policy for consensus mechanisms.
+\end{itemize}
+
+\section{Target architecture}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+Layer & Working name & Holds \\
+\midrule
+0 & \code{f1r3lang-core} & Terms, parser, normalizer, sort and theory checks, reducer, matcher, guard evaluation, metering, tuple space behind a trait with the in-memory store. \\
+1 & \code{f1r3lang-ca} & The cost harness: wallets and REV stacks, the gate, settlement, conservation, price, hooks. \\
+2 & \code{f1r3lang-exec} & The execution port: play, replay, merge, checkpoints, persistent history. \\
+3 & \code{consensus-api} & The consensus harness: lifecycle and semantic traits. \code{casper} becomes the one adapter. \\
+host & \code{node}, host services & Transport, APIs, file I/O, LLM services, deploy pool. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Each layer depends only on the layers above it in the table. The rule is checked by a test on the dependency graph, not by convention. The names are placeholders (ruling D-4).
+
+The three profiles are assemblies of these layers:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}llYY@{}}
+\toprule
+Profile & Layers & What the programmer writes & What the programmer does not meet \\
+\midrule
+Language & 0 & Theories, typed channels, sends, receives, \code{where} conditions & Seals, wallets, phlo, blocks, validators \\
+Cost & 0, 1 & The same, plus \code{\{\% P \%\}[s]} and wallets in a local file & Blocks, validators, replay \\
+Shard & 0 to 3 & The same, deployed & Nothing is hidden \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+In the language profile a seal is refused with a diagnostic that names the cost profile. Nothing is metered, so no receive can starve and no run can exhaust a budget.
+
+\section{Milestones}
+
+Sizes are relative: S is days for one agent lane, M is one to two weeks, L is longer or needs several lanes. Dates are not given, because the start depends on the handoff.
+
+\begin{milestone}{M0}{Baseline and behaviour oracle (S)}
+\item[Delivers]
+A handoff tag; integration brought up to current \code{ca-canary}; a recorded corpus of deploys with their post-state hashes, settled charges and event logs; baseline figures from the throughput scaling suite; a dependency-layer test that fails today and lists why.
+\item[Use case]
+The soak team, and any client running a TestNet, must be able to hear ``the refactor changed nothing'' and check it. Without a recorded oracle, every later milestone's ``no behaviour change'' is an opinion.
+\item[Sign-off]\mbox{}
+\begin{enumerate}
+\item The corpus covers the conformance listings, the two-validator end-to-end test, typed channels, a guarded receive that starves and recovers, a theory install, and the one-seal, joint-seal and two-seal COMM cases.
+\item Running the corpus twice on the tag gives identical hashes, charges and logs.
+\item Session B's verification batches are recorded as the test baseline, with the known failures named.
+\end{enumerate}
+\end{milestone}
+
+\begin{milestone}{M1}{Untangle the crate graph (M)}
+\item[Delivers]
+\code{models} no longer depends on \code{rspace++}; wire types (gRPC, OpenAPI) separate from term types; file I/O and the LLM services move to a host-services crate and register through the existing system-process table; LMDB becomes one implementation of the store trait. No behaviour changes.
+\item[Use case]
+A Rust developer adds one dependency to use f1r3lang and does not compile a database, an RPC stack and an HTTP client to do it. This is also what makes ``as compact as possible'' measurable: after M1 the size of the core can be read off.
+\item[Sign-off]\mbox{}
+\begin{enumerate}
+\item The dependency tree of the core contains none of: LMDB, the gRPC library, the HTTP client, \code{casper}, \code{comm}, \code{block-storage}. The layer test enforces it.
+\item The M0 corpus is identical on a node built from the branch.
+\item Clean build time, dependency count and release size of the core are recorded. These become the compactness budget (D-6).
+\end{enumerate}
+\end{milestone}
+
+\begin{milestone}{M2}{Standalone, embeddable runtime (M)}
+\item[Delivers]
+The language profile: a library with a small public surface, and a command-line tool built on it that replaces \code{rholang-cli}:
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+let mut rt = Runtime::builder()
+    .profile(Profile::Language)   // Profile::Cost arrives with M3
+    .space(InMemory::new())
+    .build()?;
+rt.install_theory(theory_src)?;
+rt.register("host:log", |args| { ... });   // a host-supplied process
+let out = rt.eval(program_src).await?;
+let root = rt.checkpoint()?;
+\end{lstlisting}
+\end{minipage}\par\smallskip
+Seeded randomness, so that a run is reproducible; a \code{Drop} for terms that does not recurse.
+\item[Use cases]\mbox{}
+\begin{itemize}
+\item \emph{Learning the DDL and the CFL.} A programmer who has never programmed with cost declares a theory, types a channel and writes a guarded receive, and nothing on the screen mentions a wallet.
+\item \emph{Write and test outside a shard.} The decision of 10 December: once the features are in, the runtime is extracted for developers.
+\item \emph{Agents reaching for f1r3lang.} A one-binary tool with no shard behind it is the first artifact on the agent-adoption list.
+\item \emph{Applications.} Embers, F1R3Games and F1R3Gaze can test contracts without a three-validator shard.
+\end{itemize}
+\item[Sign-off]\mbox{}
+\begin{enumerate}
+\item A program of about thirty lines, in a new cargo project outside the workspace, evaluates the undecorated part of the M0 corpus and gets the node's post-state hashes.
+\item A program containing a seal is refused before it runs, and the diagnostic names the cost profile.
+\item No seal, wallet or phlo appears in the profile's public interface, its error messages or its tutorial.
+\item A host-supplied process is called from f1r3lang code and its reply is received.
+\item Two runs with one seed, on two machines, give one hash.
+\item A term nested 20{,}000 deep is built and dropped on a 256~KiB stack.
+\item The core stays within the D-6 budget.
+\item Recorded and not blocking: whether the core compiles for \code{wasm32} and for a mobile ARM target.
+\end{enumerate}
+\end{milestone}
+
+\begin{milestone}{M3}{The cost harness (L)}
+\item[Delivers]
+The cost profile. The runtime accepts cost syntax and calls a harness trait for every funding decision. The trait has three implementations:
+\begin{itemize}
+\item \code{Unmetered}: every draw succeeds. This is what the language profile runs on.
+\item \code{LocalLedger}: in-memory wallets from a file in the form of \code{wallets.txt}. This is the cost profile.
+\item \code{ShardLedger}: the REV stacks, gate and settlement now in \code{casper/v6}, moved to the harness crate. Evidence, slashing, inclusion and proposal stay in \code{casper}.
+\end{itemize}
+Ambient task-local state is installed by the harness at run start, through one entry point, and no longer reached from scattered call sites. A cost report for each run: the charge per seal and per wallet, and each place a membrane stopped for lack of funds.
+\item[Use cases]\mbox{}
+\begin{itemize}
+\item \emph{Debugging an algorithm from the point of view of cost, without fault tolerance.} A programmer takes a working language-profile program, runs it unchanged with one wallet, reads what it costs, then adds seals to say who pays for what, and sees where an underfunded membrane stops. No validators are involved, and the figures equal the shard's to the phlo.
+\item \emph{The throughput claim.} The scaling suite runs against runtime plus harness with no node, so the cost-accounting numbers are measured where they are made.
+\item \emph{Other metering designs.} The bucketed, breathing-and-eating design becomes a fourth implementation to compare, not a fork of the reducer.
+\item \emph{Other shards' economics.} An embedder supplies its own price and hook policy without touching the reducer.
+\end{itemize}
+\item[Sign-off]\mbox{}
+\begin{enumerate}
+\item \emph{Parity.} For every corpus deploy, runtime plus \code{LocalLedger} settles the same charges to the same wallets as the node.
+\item \emph{Conservation.} A property test shows REV is conserved over random funded and underfunded runs.
+\item \emph{Progression, language to cost.} Every program that passed M2 runs unchanged in the cost profile, charged to one deployer wallet. On the confluent part of the corpus it reaches the post-state it reached in the language profile.
+\item \emph{Report.} For the starving-guard case the cost report names the seal, the wallet and the arrival at which it stopped.
+\item \emph{Starvation.} The underfunded-guard case stops at the same arrival under play and replay.
+\item \emph{Speed.} Per-COMM cost and wide-par scaling are within the D-7 threshold of the M0 baseline.
+\item \code{casper} no longer imports \code{accounting::rev\_stack}.
+\end{enumerate}
+\item[Fallbacks, in order]\mbox{}
+\begin{enumerate}
+\item If removing ambient state costs too much, keep the task-locals inside the harness crate and accept that two runtimes in one task cannot use different harnesses.
+\item If the trait call is too slow on the charge path, make the harness a type parameter of the reducer, so the call is resolved at compile time.
+\item If neither holds, ship cost accounting as a compile-time feature of the core. Goal 1 still stands; the harness is then not replaceable at run time.
+\end{enumerate}
+\end{milestone}
+
+\begin{milestone}{M4}{The execution port (M)}
+\item[Delivers]
+\code{play}, \code{replay}, \code{merge} and checkpointing as a crate that knows nothing of any ordering mechanism. The four execution files move out of \code{casper} and take boundary types. A test-only sequencer of a few hundred lines orders deploys one block at a time.
+\item[Use cases]\mbox{}
+\begin{itemize}
+\item \emph{A one-process development shard.} ign1t10n and application developers get blocks, replay and state roots on a laptop without three validators.
+\item \emph{Tools that execute but do not order.} Bulk import and shard succession need play and replay at a state root and nothing of Casper.
+\item \emph{Proof of neutrality.} The boundary design's own step~7 asks for a stub mechanism. This is it.
+\end{itemize}
+\item[Sign-off]\mbox{}
+\begin{enumerate}
+\item The sequencer plays the corpus into blocks, and a second process replays them to the same roots, with no \code{casper} code linked.
+\item A dishonest log is refused: a recorded COMM whose guard is false, and a log that over-charges.
+\item \code{merge} gives the node's result on the corpus's conflicting-deploy cases.
+\end{enumerate}
+\end{milestone}
+
+\begin{milestone}{M5}{The consensus harness, with CBC Casper as its adapter (L)}
+\item[Delivers]
+The lifecycle and semantic traits of the boundary design, a factory and a shard manifest that bind one mechanism at start, and \code{casper} behind them. The order floor and state finality of the cost-accounted line stay inside the adapter. The host no longer receives Casper types.
+\item[Use cases]\mbox{}
+\begin{itemize}
+\item \emph{Existing shards.} ASI:Chain and the other deployments see no change. That is the requirement, and the soak is how it is shown.
+\item \emph{The second refactor.} Casanova and Cordial Miners need a place to plug in that has already been proved with something other than CBC.
+\item \emph{The last step of the path.} A programmer who has debugged cost locally deploys the same source and the same wallets to a shard.
+\item \emph{Shard construction.} A shard is described by one manifest: mechanism, cost policy, installed languages.
+\end{itemize}
+\item[Sign-off]\mbox{}
+\begin{enumerate}
+\item The full \code{casper} suite passes against the M0 baseline, with no new failures.
+\item A three-validator local shard installs a theory, runs a guarded receive across validators and finalizes, as the end-to-end test does today.
+\item \emph{Progression, cost to shard.} Each cost-profile corpus program, deployed unchanged with the same wallets, settles the same charges on the shard as it did under \code{LocalLedger}.
+\item The soak team's run gives the same consensus results as on the handoff tag.
+\item The node host builds and passes its wiring tests with the CBC adapter compiled out, against the M4 sequencer.
+\item A node started with one mechanism refuses to restart on the same data with another.
+\end{enumerate}
+\end{milestone}
+
+\begin{milestone}{M6}{Seams for the menu and for certificates (S)}
+\item[Delivers]
+The \code{CoalitionStructure} field on membership, filled in for CBC Casper; a certificate entry in the shard manifest (mechanism, the hash of its correctness artifact, and what kind of artifact it is); an adapter conformance kit, with a slot for a workload that shows the domain a mechanism is chosen for; a written adapter guide.
+\item[Use case]
+``Only certify shards that have certificates'' needs a place where the certificate lives and a moment when it is checked. The next refactor needs to know what an adapter must pass before anyone writes one.
+\item[Sign-off]\mbox{}
+\begin{enumerate}
+\item The CBC adapter passes the kit, and its manifest entry names the evidence it has today.
+\item In certified mode, a node refuses a manifest whose certificate is missing or does not match the linked mechanism.
+\item A fresh agent session, given only the guide, builds the stub mechanism and passes the kit.
+\end{enumerate}
+\end{milestone}
+
+\subsection*{Order and lanes}
+
+M0 comes first. M1 follows. M2 and the D-1 design work for M3 can run side by side after M1. M4 needs M3, because replay verifies charges. M5 needs M4. M6 needs M5. Within M1, the \code{models} split, the file I/O move and the store trait are three independent lanes. Within M5, the lifecycle layer and the removal of Casper types from the host are two.
+
+\section{Rulings needed}\label{sec:rulings}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule
+ & Question & Recommendation \\
+\midrule
+D-1 & How is the language profile built: one build in which the profile refuses seals at normalization and runs unmetered, or a separate build with accounting compiled out? & \textbf{Ruled 19 December: one build.} The language profile refuses seals at normalization and runs unmetered. \\
+D-2 & Which compiler: stable 1.97.0, or \code{ca-canary}'s nightly? & Stable, and \code{ca-canary} moves to it at handoff. The audit of the checked profile is then due. \\
+D-3 & The lifecycle layer: port PR \#651 to the CA line, or write it there from the design? & Port if the PR is close to merge; otherwise write from the design. Needs the PR's owner. \\
+D-4 & Do the new crates stay in the \code{f1r3node-rust} workspace? & Yes for this refactor. A library in its own repository would depend on three repositories by commit hash. \\
+D-5 & Is \code{f1r3lang-ddl} on by default in the standalone runtime? & Yes. Without it the library is Rholang, not f1r3lang. \\
+D-6 & The compactness budget. & Set it from the M1 measurement; after that, take only cuts that cost under a day each. \\
+D-7 & The speed threshold for M3. & 3\% on per-COMM cost, none on scaling slope. \\
+D-8 & Branch rule. & As before: \code{refactor/*} branches, nothing to \code{ca-canary} until M5 signs off. M1 may be offered earlier, since it changes no behaviour. \\
+D-9 & Who owns the deploy pool: the host, or the adapter? (Open question 8 of the boundary design.) & The host, as its decision D3 says. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Risks}\label{sec:risks}
+
+\begin{itemize}
+\item \textbf{Drift.} \code{ca-canary} takes a sync almost daily. Every large move in M1 and M4 is written as a script that can be re-run after a sync, and is committed apart from any edit.
+\item \textbf{Ambient state.} Task-local variables are easy to miss. A run that silently reads another run's seal would be a charging defect. M3's parity and conservation checks are the guard, and they must run with concurrent runtimes in one process.
+\item \textbf{The charge path is hot.} The seal-interning work showed how sensitive per-COMM cost is. M3 measures before and after each step, not only at the end.
+\item \textbf{Conditions carried out of the five sessions.} The unaudited checked-profile switch must be removed and the audit done; the remaining \code{casper} integration tests must have run; the 13 deep-term tests must pass. These are M0 entry conditions.
+\item \textbf{Two changes at once.} The handoff adds a protocol version that activates at a fresh genesis. The refactor must not change any encoding. The M0 corpus includes stored-term tags and block records for that reason.
+\end{itemize}
+
+\section{Beyond this refactor}\label{sec:beyond}
+
+\subsection{Refactor 2: a menu of mechanisms}
+
+Casanova first, then Cordial Miners, each as an adapter that passes the M6 kit. Both are DAG mechanisms, so both use \code{merge} and the DAG capability of the boundary design. Neither has code in the repository today; their directories hold a glossary and the paper reference.
+
+The menu exists because the mechanisms fit different domains, and each fit gives the kit a workload:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule
+Mechanism & Domain it fits & Workload for the kit \\
+\midrule
+CBC Casper & Data on chain & Large payloads stored and read back; the measure is data committed per node per processor. \\
+Casanova & High-speed trading & Many small transfers with few conflicts; the measure is time from submission to finality. \\
+Cordial Miners & Edge infrastructure, with nodes on mobile devices & Small nodes that drop off and rejoin; the measure is progress under churn, and the node's footprint. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The third row reaches back into this refactor. A node on a phone needs the core to be small and to build for mobile targets, so the M1 budget (D-6) should be set with that in mind, and M2 records whether the core builds for a mobile ARM target.
+
+\subsection{The Gabbay track}
+
+The sources are Gabbay's \emph{Declarative distributed algorithms as axiomatic theories in three-valued modal logic over semitopologies} (arXiv:2512.21137, with proofs formalised in Lean~4) and Gabbay and Zanolini's Coalition Logic paper on Paxos (arXiv:2502.00892). The track is research, so its steps are stated as tests, not dates.
+
+\begin{enumerate}
+\item[R1] \textbf{A term assignment with rho witnesses.} A research note giving proof rules for the logic in which a derivation carries a rho term. Test: the proof of the simple voting protocol yields a term that runs on the M2 runtime and decides. Open at the start: what witnesses the third truth value, which stands for faulty behaviour.
+\item[R2] \textbf{Two textbook algorithms.} Bracha Broadcast and Crusader Agreement, extracted the same way. Test: each passes the M6 kit under the M4 sequencer with injected faults up to the bound its theory states.
+\item[R3] \textbf{Rho to Rust.} A compiler for the fragment the extracted terms use. Test: the compiled mechanism and the interpreted one produce the same commits, and the compiled one meets a stated throughput.
+\item[R4] \textbf{CBC Casper in the logic.} Starting from the rho model in the publications repository's \code{cbc-casper} directory. Test: a certificate for the mechanism every shard already runs, in the M6 manifest form.
+\end{enumerate}
+
+Two points bear on this refactor. First, R1's test needs only M2, so the research can begin before M5. Second, the track makes a proof the source of the executable, which the verification-tier document rules out today. That document's maintainers will need to rule on an exception for consensus mechanisms before R3's output can run a certified shard.
+
+\end{document}
