@@ -1,0 +1,392 @@
+\section{On a node: installing a theory and typing a channel}
+\label{sec:node}
+
+The last section described a declaration. This one deploys it. Everything
+here is tagged, because this is the part of the note where the distance
+between the design and the build is measured in days rather than in research
+notes.
+
+\subsection{The forager's theory}
+\label{sec:forage}
+
+The forager needs a language of specimens. Here is one small enough to read at
+a glance and rich enough to carry the rest of the note.
+
+\begin{lstlisting}[language=mettail]
+Theory Forage() {
+  Types { Specimen; Shell; Core; Outcome; }
+  Exports { Specimen; Outcome; }
+  Terms {
+    Thin   . |- "thin"  : Shell;
+    Thick  . |- "thick" : Shell;
+    Rich   . |- "rich"  : Core;
+    Decoy  . |- "decoy" : Core;
+    Spec   . sh:Shell, c:Core |- "spec(" sh "," c ")" : Specimen;
+    Probe  . s:Specimen       |- "probe(" s ")"       : Outcome;
+    Yield  . |- "yield" : Outcome;
+    Dud    . |- "dud"   : Outcome;
+  }
+  Rewrites {
+    ProbeRich  : (Probe (Spec S (Rich)))  ~> (Yield);
+    ProbeDecoy : (Probe (Spec S (Decoy))) ~> (Dud);
+  }
+}
+\end{lstlisting}
+
+A specimen has a shell, which can be seen, and a core, which is what the
+forager cares about. \texttt{probe} is the act of opening one, and the two
+rewrites say what opening does. The third rung is occupied: this data can
+wiggle.
+
+It is also deliberately plain, and each plainness is a present-day limit
+turned into a design choice. It is first-order, because conditions cannot yet
+be asked of sorts that reach a binder (\td{06}). It carries no numbers,
+because ground values inside terms are landing as this is written
+(\S\ref{sec:ground}). Its syntax is fully delimited, so its grammar is
+unambiguous without any declarations. This theory was run through the
+elaborator and the admission test the node applies at install, and passes
+both (8 productions, 26 states). The programs that use it below are written
+to the accepted syntax and have not themselves been run on a node; the
+listings marked \runs{} are the ones taken from tests.
+
+\subsection{Installing a theory}
+\label{sec:install}
+
+A theory reaches a shard through a system process. \runs
+
+\begin{lstlisting}
+new install(`rho:f1r3lang:theory:install`), ack in {
+  install!("Forage", "5468656f7279...".hexToBytes(), *ack)
+  | for( @r <- ack ){ @"installed"!(r) }
+}
+\end{lstlisting}
+
+Three arguments: the name, the source text, and a channel for the answer.
+The text goes as bytes --- hex, turned back by \texttt{hexToBytes} --- for the
+dull reason that a theory has double quotes round every terminal and a rholang
+string literal cannot hold one. The answer is \texttt{(true, hash)} or
+\texttt{(false, reason)}.
+
+What a developer needs to know about the act:
+
+\begin{itemize}[leftmargin=1.6em,itemsep=2pt]
+\item \textbf{A name is bound once.} The name must be the one the text
+  declares, 1 to 128 bytes. Once bound it is never rebound; a revision is a
+  new name. The record is keyed by the hash of the theory's canonical value,
+  so the same theory installed under two names is stored once.
+\item \textbf{It takes effect at the next deploy.} A deploy sees the theories
+  installed before it ran. A theory installed and used in the same deploy is
+  an unknown theory.
+\item \textbf{The source is at most 65,536 bytes.}
+\item \textbf{Install is charged as what it is:} the parsing cost of the
+  source, and the storage of what is stored. In the end-to-end test,
+  installing the six-line \texttt{Lambda} below cost 3,728.
+\item \textbf{Validators do not take the proposer's word.} Replay elaborates
+  the source again and requires the same hash; a mismatch invalidates the
+  block. Two installs of one name in parallel blocks conflict at merge, by
+  the node's ordinary rules, because the store is written as real sends in
+  the tuple space.
+\item \textbf{An installed theory is public.} Anyone may type a channel by it.
+  (\later, \td{30}.)
+\end{itemize}
+
+\paragraph{Admission.} A theory installs only if its grammar can be parsed
+deterministically: it must be LALR(1) --- the class of grammars yacc, bison
+and BNFC accept --- once its declared associativity and binding powers have
+been applied. An ambiguous grammar is refused, with the conflicts named, and
+the reason is not pedantry. Before this rule a 61-byte term of an ambiguous
+theory exhausted a node (\iss{MT-05}).
+
+So concrete syntax with juxtaposition or infix operators needs to say how it
+groups. The annotation goes at the end of the production:
+
+\begin{lstlisting}[language=mettail]
+PAlt    . p:Pattern, q:Pattern |- p "|" q : Pattern left prefix(10);
+PConcat . p:Pattern, q:Pattern |- p q     : Pattern left prefix(20);
+PStar   . p:Pattern            |- p "*"   : Pattern nonassoc prefix(30);
+\end{lstlisting}
+
+Without one, the refusal reads like this (it is the node's own text, and it is
+part of consensus, since replay compares it):
+
+\begin{quote}\small\ttfamily
+grammar-not-admitted: the grammar is not LALR(1), with 5 conflicts:
+shift-reduce conflict in state 12 on \bt(\bt, between reducing App and
+shifting: App has no declared associativity and binding power; \dots
+\end{quote}
+
+The limits on admission are accepted debt and a developer writing a large
+grammar will meet them. Building the parse table is capped at 4,096 states,
+32,768 kernel items, and a fixed count of set unions; the last is the one that
+binds, and it refuses a grammar with more than about 30 binary operators in
+one sort however they are grouped (a sort per precedence level lifts that to
+65 over five levels). The cap exists because table construction is, for now,
+uncharged node-local work, and uncharged work must be bounded. What retires
+both is charging admission by the logical cost of parsing --- a production is
+a for-comprehension and a parse is a match, so the standard schedule already
+prices it (\later, \td{01}, \td{02}).
+
+\subsection{Typing a channel, and writing a term}
+\label{sec:typed}
+
+With a theory installed, a channel can be declared at it, and from then on
+terms of the theory can travel. This is the program of the end-to-end test,
+against a lambda calculus with a real binder. \runs
+
+\begin{lstlisting}[language=mettail]
+Theory Lambda() {
+  Types { Term; }
+  Exports { Term; }
+  Terms {
+    Lam . ^x.b:[Term -> Term] |- "(" "lam" x "." b ")" : Term;
+    App . f:Term, a:Term      |- "(" f a ")"           : Term;
+  }
+}
+\end{lstlisting}
+
+\begin{lstlisting}
+new s : Lambda, sf : Lambda, sa : Lambda in {
+  s!( Lambda:Term`((lam x. x) (lam p. (lam q. p)))` )
+  | for( @Lambda:Term`(${f} ${a})` <- s ){ sf!(f) | sa!(a) }
+  | for( @Lambda:Term`(lam y. y)` <- sf ){ @"f is the identity"!(true) }
+  | for( @Lambda:Term`(lam a. (lam b. a))` <- sa ){ @"a is K"!(true) }
+  | for( @Lambda:Term`(lam a. (lam b. b))` <- sa ){ @"never"!(true) }
+}
+\end{lstlisting}
+
+Read it against \S\ref{sec:cfl}. Nothing about the comprehension changed.
+What changed is what stands in the pattern and the payload.
+
+\paragraph{\texttt{new s : Lambda}} declares a channel that carries terms of
+\texttt{Lambda} and nothing else. \texttt{new s : T.Sort} narrows it to one
+sort of the theory.
+
+\paragraph{\texttt{Lambda:Term\bt\dots\bt}} is a term. The selector names the
+theory and the sort; between the backquotes is the theory's \emph{own}
+concrete syntax, exactly as its \texttt{Terms} block declares it, parsed by a
+parser built from the installed theory. (The control-flow
+parser~\cite{rholangrs} only finds where the body begins and ends.) This is the schema reaching into the
+query: the pattern language on a typed channel is not rholang's with an
+encoding of the data in it, it is the data's own. Two other openers exist for
+bodies that contain a backquote themselves: a fence of three backquotes, and
+braces, \texttt{T:X\{ \dots{} \}}.
+
+\paragraph{\texttt{\$\{f\}}} is a hole. In a pattern it binds: the receipt above
+takes an application apart and binds its two halves. In a term being built it
+is filled: \texttt{s!( Lambda:Term\bt(\$\{f\} \$\{f\})\bt{} )} applies
+whatever \texttt{f} holds to itself. A variable bound by a hole carries the
+theory's type, and may be used only where a term of that theory may. A hole
+may be given its sort, \texttt{\$\{f:Term\}}, and in a theory with several
+sorts it often should be (an unsorted hole is tried at every sort it fits). A
+hole that repeats in a pattern, \texttt{(\$\{f\} \$\{f\})}, matches only when
+both occurrences are equal.
+
+\paragraph{The third and fourth receipts are the interesting ones.} The term
+sent was written with \texttt{x}, \texttt{p}, \texttt{q}; the patterns are
+written with \texttt{y}, \texttt{a}, \texttt{b}; and they match. Bound
+variables are stored by position rather than by name, so \emph{matching on a
+typed channel is up to renaming of bound variables}. The fifth does not match,
+because \texttt{lam a. lam b. b} is a different term. A free variable in a
+term is a deploy error, and a hole underneath a binder is refused for now.
+
+For the forager, the same thing reads:
+
+\begin{lstlisting}
+new prey : Forage, seen in {
+  prey!( Forage:Specimen`spec(thin,rich)` )
+  | prey!( Forage:Specimen`spec(thick,decoy)` )
+  | for( @Forage:Specimen`spec(thin,${c:Core})` <- prey ){
+      seen!("a thin-shelled one")
+    }
+}
+\end{lstlisting}
+
+The pattern takes the thin-shelled specimen and leaves the other where it is.
+That is \texttt{Chi} as a pattern. \S\ref{sec:logictoday} writes it as a
+condition, which is the form that generalises.
+
+\subsection{The sort check: what may go where}
+\label{sec:sortrules}
+
+The rule is one sentence. \emph{Every channel is typed}: a channel declared at
+a theory carries terms of that theory only, and every other channel ---
+undeclared, quoted, bound by a receipt, bound to a system address --- is
+implicitly typed ``rho term'' and carries rho terms only. A program that
+breaks the rule is refused before any of it runs. \runs
+
+The check is static, in two stages: a pass over the program text when it is
+normalised, which needs no chain state, and a check against the installed
+theory at the compile step, before any reduction. In a confluent fragment this
+is the guarantee a typed functional language gives. The first violation in
+source order is reported, by rule number:
+
+\begin{center}
+\small
+\begin{tabular}{@{}rL{0.84\textwidth}@{}}
+\toprule
+\textbf{Rule} & \textbf{Refused} \\
+\midrule
+1 & a term in the payload of a send on an untyped channel, at any depth
+  (inside a list, a tuple, a map, a quoted process) \\[2pt]
+2 & an argument sent on a typed channel that is not a term of its theory or a
+  variable bound to one \\[2pt]
+3 & a receipt on a typed channel whose pattern is not a term pattern of its
+  theory (a bare variable and a wildcard included); and a term pattern on an
+  untyped channel \\[2pt]
+4 & a theory-typed variable or a term used where a rho term is required, and
+  a rho variable used where a term is required \\[2pt]
+5 & the name of a typed channel sent, used in a pattern, bundled, or used in
+  any way other than sending on it and receiving from it \\[2pt]
+6 & a typed channel also bound to a system address,
+  \texttt{new s : T(\bt uri\bt)} \\[2pt]
+7 & a hole whose text is not a single identifier \\[2pt]
+8 & a term, a typed channel or a theory-typed variable inside a seal \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Besides a send and a receipt pattern, a term may be the target of a
+\texttt{match} whose cases are term patterns, the right-hand side of a
+\texttt{let}, and an operand of \texttt{==} or \texttt{!=} against a term or
+variable of the same theory.
+
+The rules are strict on purpose, and some consequences will surprise a rholang
+programmer. They are worth a list, because each is a place where the first
+version chose the safe reading and a refinement is expected.
+
+\begin{itemize}[leftmargin=1.6em,itemsep=2pt]
+\item \textbf{A term travels only on typed channels.} It cannot be passed to
+  an ordinary contract, logged to \texttt{stdout}, or tucked into a list on an
+  untyped channel. To get information out of a term, match on it and send rho
+  data.
+\item \textbf{A typed channel cannot be passed.} Rule 5 means no contract can
+  be handed one. The intended refinement tracks typed channels through other
+  channels statically, by the kind of region analysis typed
+  $\pi$-calculi use, rather than by a run-time check.
+\item \textbf{A \texttt{match} on a term has no default case.} Every case must
+  be a term pattern; \texttt{\_ => Q} is refused.
+\item \textbf{The result of comparing two terms cannot be sent} as written,
+  \texttt{c!(t == u)}, because the payload mentions terms. Branch on it
+  instead.
+\item \textbf{To bind a whole term, write a pattern that is one hole:}
+  \texttt{for( @T:Sort\bt\$\{x\}\bt{} <- s )}. A bare \texttt{@x} on a typed
+  channel is rule 3, and so is a receipt with a remainder, \texttt{...r}.
+\item \textbf{A correct program of one particular shape is refused}: a
+  pattern that mentions \texttt{=s} underneath an inner \texttt{new s} trips
+  rule 5 (\td{18}).
+\end{itemize}
+
+\subsection{What a term costs}
+
+A term's body is charged the parsing cost of its bytes when the program is
+compiled, before it is looked up or parsed. A body that does not parse, an
+unknown theory and an unknown sort are deploy errors, billed what had been
+charged up to the error. In the end-to-end test the five-line program above
+cost 10,995.
+
+Three numbers will shape how a developer uses terms in the near term.
+
+\begin{itemize}[leftmargin=1.6em,itemsep=2pt]
+\item \textbf{A body is at most 256 bytes.} This is a stopgap around the
+  parser the first cut inherited, whose time and memory are quadratic in a
+  term's length. A table-driven LALR(1) parser, built from the same table that
+  admits the theory, replaces it; that switch was scheduled for a later phase
+  and has been brought forward into the current tranche (\tranche, \td{03}).
+  Larger terms can be assembled today from smaller ones through holes.
+\item \textbf{Behaviour at the edges changes when the parsers switch}
+  (\td{04}). Under the new parser a keyword cannot be a binder name, keywords
+  need a separator, stacked postfix operators are accepted, an identifier is
+  read as a variable only in a sort some binder binds, and converting a term
+  costs less. A theory written to depend on the old parser's leniency will
+  need touching.
+\item \textbf{The stored form is large.} A term is stored at 222 to 229 bytes
+  per constructor, and stored bytes are charged while they stay. A three-step
+  compression of the stored form is adopted and scheduled (\later, \td{08});
+  the hash that tags a stored term is BLAKE3 for now and will be revisited
+  with the post-quantum work (\td{10}).
+\end{itemize}
+
+\subsection{Ground types: numbers, strings and collections inside a term}
+\label{sec:ground}
+
+\tranche{} This subsection describes rulings made on the day this revision was
+drafted and code on tranche branches. It is the least settled part of the
+note The design notes are~\cite{GroundNote}.
+
+A theory is rarely only its own constructors. An invoice has amounts; a
+specimen might have a mass. The ruling is that every theory has rholang's
+builtin types available as \emph{ground types}, without declaring them, and
+that a value of one is written inside a term exactly as rholang writes it:
+
+\begin{lstlisting}[language=mettail]
+Weighed . sp:Specimen, grams:Int, tag:String
+        |- "weighed(" sp "," grams "," tag ")" : Sample;
+\end{lstlisting}
+
+\begin{lstlisting}
+bench!( Lab:Sample`weighed(spec(thin,rich), 42, "plot 7")` )
+\end{lstlisting}
+
+``Builtin'' means what it says: the type comes already built, supplied by the
+host language. No theory defines the integers in this phase, so no theory can
+give them rules or a logic of their own; that capability belongs to the stage
+at which \flang{} is used to build \flang{} (\later, \td{36}).
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{0.20\textwidth}L{0.72\textwidth}@{}}
+\toprule
+\textbf{Ground types} & \textbf{What is ruled} \\
+\midrule
+15 scalars &
+\texttt{Bool}, \texttt{Int}, \texttt{String}, \texttt{Uri}, \texttt{ByteArray};
+and the extended numerics of the cost-accounted line: \texttt{Int32},
+\texttt{UInt8}, \texttt{UInt16}, \texttt{UInt32}, \texttt{UInt64},
+\texttt{BigInt}, \texttt{BigRat}, \texttt{FixedPoint}, \texttt{Float64},
+\texttt{Float32}. Sort names are rholang's type names \\[3pt]
+6 collections &
+rholang's list, tuple, set, map and the rest. Elements are not sorted: a
+theory writes \texttt{List(F1r3langTerm)}, never \texttt{List(Int)}, so a typed
+channel's guarantee stops at the collection (\later, \td{34}) \\[3pt]
+the process &
+reserved sort \texttt{F1r3langProc}: a rho process may be a constructor
+argument or a collection element. It enters through a hole and is opaque ---
+no rule of the theory rewrites it and no condition looks inside it (\later,
+\td{38}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The rules a developer will actually trip on:
+
+\begin{itemize}[leftmargin=1.6em,itemsep=2pt]
+\item \textbf{The literal decides the kind; the position only checks it.}
+  A bare \texttt{7} is an \texttt{Int}. At an \texttt{Int32} position it is a
+  type error; write \texttt{7i32}. There is no widening.
+\item \textbf{A hole at a ground sort takes a rho value}, and a value of the
+  wrong type there fails the deploy at run time, with an error. The test is
+  charged as matching a value against a simple type pattern, to whoever
+  builds the term.
+\item \textbf{The top of a term on a typed channel is a constructor of the
+  theory.} A bare \texttt{42} as the whole term is refused.
+\item \textbf{A sort declared with a rholang carrier is that ground type under
+  another name,} and may have no constructors of its own. Declaring a sort
+  named \texttt{Int} with a different meaning is refused at install. There is
+  no shadowing.
+\item \textbf{Holes are needed for exactly four things:} a rho process, a term
+  of another theory, a \texttt{ByteArray} and a \texttt{Zipper} (the last two
+  because rholang has no literal for them; \later, \td{32}). A term of any
+  theory, the enclosing one included, is a collection element only through a
+  hole: \texttt{[\$\{a\}, \$\{b\}]} (\later, \td{39}).
+\item \textbf{Conditions stop at a collection.} A behavioural test on a sort
+  that holds a collection is refused in this tranche; structural tests through
+  rholang's own methods are allowed (\later, \td{37}).
+\item \textbf{The toolchain's \texttt{HashBag} is not a ground type,} since it
+  is not one of rholang's collections (\later, \td{33}, provisionally).
+\end{itemize}
+
+Until this lands, a theory that mentions a builtin type installs, but a term
+of it cannot be written, because the term lexer rejects the digit
+(\iss{MT-14}); and a \texttt{true} and a \texttt{false} written inside a term
+are stored as the same value (\iss{MT-12}). Both are being fixed in this
+tranche and are the reason \texttt{Forage} is written without them.
