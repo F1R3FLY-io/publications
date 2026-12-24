@@ -1,0 +1,523 @@
+% Working manuscript; see README for ACM review-format conversion.
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=0.96in]{geometry}
+\usepackage{iftex}
+\ifPDFTeX\usepackage[T1]{fontenc}\else\usepackage{fontspec}\setmainfont{Latin Modern Roman}\setmonofont{DejaVu Sans Mono}\fi
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,tabularx,array}
+\usepackage{microtype,xcolor,hyperref,enumitem,listings}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!50!black}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{2em}
+\widowpenalty=10000\clubpenalty=10000
+\setlength{\parindent}{13pt}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}\newtheorem{remark}[theorem]{Remark}
+\newcommand{\kw}[1]{\mathsf{#1}}
+\newcommand{\Q}{\mathcal Q}
+\newcommand{\F}{\mathcal F}
+\newcommand{\E}{\mathcal E}
+\newcommand{\W}{\mathcal W}
+\newcommand{\den}[1]{\mathopen{[\![}#1\mathclose{]\!]}}
+\newcommand{\Ev}{\kw{Ev}}
+\newcommand{\C}{\kw{C}}
+\newcommand{\sgn}{\epsilon}
+\newcommand{\abs}{\kw{abs}}
+\newcommand{\take}{\kw{take}}
+\newcommand{\send}{\kw{send}}
+\newcommand{\ready}{\kw{ready}}
+\newcommand{\calS}{\mathcal S}
+\newcommand{\join}{\kw{for}}
+\newcommand{\clos}{\operatorname{cl}}
+\newcommand{\Ap}{\kw{Ap}}
+\newcommand{\Rat}{\kw{Rat}}
+\newcommand{\SR}{\kw{SR}}
+\newcommand{\Fin}{\kw{Final}}
+\newcommand{\ms}{\mathcal M}
+\newcommand{\ie}{\emph{i.e.}}
+\newcommand{\pub}{\url{https://github.com/F1R3FLY-io/publications}}
+\newcommand{\repo}[1]{\href{https://github.com/F1R3FLY-io/publications/blob/main/#1}{preprint/source}}
+\lstset{basicstyle=\small\ttfamily,columns=fullflexible,frame=single,framerule=.3pt,rulecolor=\color{black!35},breaklines=true,showstringspaces=false,keepspaces=true}
+\newif\ifanon
+\ifdefined\AnonymousDraft\anontrue\else\anonfalse\fi
+\title{\textbf{Proofs as Channels}\\[.25em]\large Coalitions, Branching-Time Witnesses, and\\Certified Fault-Tolerant Communication}
+\ifanon\author{Anonymous author}\else\author{L. Gregory Meredith\\F1R3FLY.io}\fi
+\date{Working manuscript \textbullet\ 23 December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+The correctness proof of a distributed protocol typically constrains an implementation but is not itself an implementation of communication. We investigate a proof-relevant interpretation of quorum logic in a reflective process language with join patterns. The key distinction from an ordinary trace certificate is that a witness of a necessary behavioral property must account for \emph{branching} computation, including alternatives not taken. For a finite, signed threshold fragment of three-valued quorum logic we construct dependent evidence types from the semantic clauses, a derivation kernel, and a compositional assignment of asynchronous join processes. We establish exact witness adequacy on closed finite observations, soundness of emitted evidence under explicit oracle and resource premises, and a separate certificate for all reachable branches of a finite transition system. We then extract a recovery specification from consensus proof observations by a two-execution separation criterion, showing why honest-quorum intersection by itself does not imply error correction. Finally we factor a finite process through polarized generalized channels equipped with the extracted decoder and a certified occurrence ledger. A stuttering simulation transfers source trace-safety guarantees to the implementation under stated assumptions; it does not silently transfer liveness or branching equivalence. Nested causal quorum witnesses from Cordial Miners and graded poll witnesses from Snowman illustrate the deterministic and probabilistic interfaces. The formula, proof, and operational witness form a mutually constraining triple, suggesting a disciplined use of generative AI in program synthesis: proposals can be generated freely, but only independently checked semantic obligations authorize execution. The results concern an abstract finite core; full reflective-calculus, probabilistic finality, compiler, and distributed ledger realization remain separate obligations.
+\end{abstract}
+\noindent\textbf{Keywords:} Curry--Howard, proofs as processes, operational semantics in logical form, semitopology, consensus, error correction, proof-carrying code, branching time
+
+\section{Introduction}
+\label{sec:intro}
+A type of channel customarily constrains the data communicated, or the sequence of interactions allowed at its endpoints. We ask whether a type can also specify how its interaction is realized in the presence of faulty participants, and whether a sufficiently constructive proof of the specification can supply part of the implementation. The question is relevant to heterogeneous distributed systems in which different subsystems require different notions of agreement, evidence, fault tolerance and progress. It is also relevant to autonomous programs which must compose communications without taking the implementation of each communication primitive on trust.
+
+There are three conceptually distinct objects: a formula $\phi$ in a logic of computation, a proof $d$ of the appropriate judgment about $\phi$, and a concurrent term $P$ realizing the judgment. The Curry--Howard tradition relates these objects. The proofs-as-processes programme \cite{abramsky,bellin} puts interaction rather than sequential evaluation at the center. The reflective $\rho$-calculus \cite{rho} supplies a closed theory of names (names are quotations of processes) and a process language in which communication and code are related. The present approach uses joins to synchronize evidence and reflection as the longer-term substrate for first-class language and channel definitions. Our theorems use a finite first-order fragment, not the entire reflective calculus.
+
+Operational Semantics in Logical Form (OSLF) \cite{oslf,gslt,hypercube} approaches the problem from the other direction: starting with a presentation of a computational theory, its contexts and permitted observations, generate a logic of its terms. Quorum logic \cite{gsem,gz,gb} supplies semantic clauses for collective rather than merely individual observations. Given a finite quorum frame, the semantic aggregation operations suggest proof constructors almost mechanically. Yet the choice of what those constructors preserve, and what constitutes executable or independently checkable evidence, is essential. Truth at a point is not a network packet; a witness of possibility is not a guarantee of necessity; and a proof of agreement is not an encoder.
+
+\paragraph{A running counterexample.}
+Consider processes whose labeled transition structures are $a.(b.0+c.0)$ and $a.b.0+a.c.0$ (CCS notation for a pair of finite graphs). They have the same linear traces, including $ab$ and $ac$. Only the first has an $a$-successor which can do both $b$ and $c$. If a proof asserts that both options remain available after some $a$, the second term cannot witness it. Even a perfectly authenticated log of a successful execution may omit the alternative that makes a safety or availability claim false. This difference is fundamental to proofs about concurrent agents. We use branching witnesses to keep it visible, and explicitly weaken to trace refinement where the implementation only establishes that weaker relation.
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=*,itemsep=0pt]
+\item A syntax-directed signed evidence kernel for a finite fragment of Three-valued Fixpoint Quorum Logic (3$\mu$QL), interpreted as dependent sums and products, with a join-process realization. We prove exact finite observation adequacy and an operational soundness theorem distinct from semantic entailment.
+\item A successor-complete certificate for branching safety, and an account of when a generated modal logic and its witnesses transport along a context-carrying operational map.
+\item A constructive extraction theorem from a finite proof observation relation to a recovery specification. The relevant separation uses two admissible fault worlds; receipt-refined quorum proofs can generate families of algebraic codes, but only with a data validity and retention interface.
+\item A proof-indexed communication contract and polarized substitution theorem for finite asynchronous joins, with distinct deterministic and graded interfaces. The theorem relies on a checked atomic occurrence boundary, not on error correction masquerading as consensus.
+\item A checkable synthesis method and finite executable negative controls. We articulate the mutual constraints of logic, proof and executable term as a semantic checksum, without attributing independent correctness or empirical reliability to AI-generated artifacts.
+\end{enumerate}
+This develops the original coalition-to-rho note \cite{base} and its companion extraction and channel proposals \cite{codeproposal,channelproposal}. The central contribution is the connection of these layers, not a new quorum intersection inequality, Reed--Solomon construction, full consensus algorithm, or general compiler correctness result. We state all results at the appropriate abstraction boundary. Related work and limitations are in Sections~\ref{sec:related}--\ref{sec:limits}.
+
+\section{From operational theories to quorum models}
+\label{sec:models}
+\paragraph{Presentation and observers.}
+A graph-structured lambda theory (GSLT) has term constructors $\Sigma$, equations $E$, and an adjoined graph of rewrites $R$. Terms have binding and substitution; rewrites operate modulo equations. An observation interface $\mathcal O$ describes the contexts that an observer may supply. Context-enabled transitions, not necessarily all syntactically expressible contexts, determine the behavioral equivalence of interest. A GSLT morphism in the account of \cite{gslt,oslf} carries contexts as well as terms and compares behavior relative to the image of the source observer. In Section~\ref{sec:branch} we use a strict special case with explicit forward and backward transition conditions. A language map preserving equivalence classes need not itself preserve satisfaction of every translated formula.
+
+In f1r3lang the data definition language (DDL) presents finitely presentable GSLTs: a definition specifies constructor signatures, equations and rewrites, and is itself an input to the generated logic and to channel typing \cite{gslt,oslf,checker}. A \texttt{where} guard on receipt can refer to a formula of the generated observation language. Finiteness of a \emph{presentation} does not imply finiteness of its term model, decidability of equivalence, or finite branching for an arbitrary observer. Our finite semantics below applies to a checked finite observation graph or snapshot induced by such a presentation, not to the whole DDL by assumption.
+
+\paragraph{Frame and indices.}
+Fix a static finite nonempty population $I$, an epoch, and a finite family $\Q\subseteq 2^I\setminus\{\varnothing\}$ of nonempty open sets, with $I\in\Q$ and $\Q\cup\{\varnothing\}$ closed under unions. This is a finite semitopology; intersection of opens need not be open. A threshold family $\Q_q=\{Q:|Q|\ge q\}$ is one instance, not the definition. A data context $h$ binds the epoch, object/decision identifier, and a checked observation snapshot. Atomic values $V_h(p,O,A)\in\{0,u,1\}$ may depend on a participant $p$ and a nonempty open $O$, in accordance with the open-relative semantics of \cite{gz}. The truth order is $0<u<1$. On complete snapshots, $u$ is a semantic value. Operational absence of a witness is not evidence for any of the three values.
+
+Use the fragment
+\[
+ A ::= a\mid \neg A\mid A\wedge A\mid A\vee A\mid \Box A\mid \exists_{\Q} A.
+\]
+The semantics at $(h,p,O)$ is the atom interpretation, involutive negation $0\leftrightarrow1$, $u\leftrightarrow u$, min and max for conjunction and disjunction, and
+\begin{align*}
+ \den{\Box A}_{h,p,O}&=\min_{i\in O}\den{A}_{h,i,O},\\
+ \den{\exists_{\Q} A}_{h,p,O}&=\max_{Q\in\Q}\den{A}_{h,p,Q}.
+\end{align*}
+In particular $\C A:=\exists_{\Q}\Box A$ interprets the existence of an open on which the predicate holds everywhere, not necessarily an open containing $p$. This compound is independent of $p$ and $O$, although its subformulas may depend on either. One can add local coalitions by reindexing the outer sum and meet to the appropriate family. We do not claim a calculus for all of 3$\mu$QL, in particular arbitrary implication, quantification over values, temporal operators, or its full fixpoint semantics. Our behavioral safety fixpoint in Section~\ref{sec:branch} lives on an operational graph and is not identified by notation with a 3$\mu$QL time operator.
+
+\section{A proof-relevant threshold calculus}
+\label{sec:kernel}
+We internalize the finite semantic aggregation, avoiding both the collapse of unknown to false and an implicit closed-world interpretation of messages. Let $k\in\{u,1\}$, $\epsilon\in\{+,-\}$, and write $h,p,O\vdash^{\epsilon}_k A$ for $\den A\ge k$ if $\epsilon=+$, and $\den A<k$ if $\epsilon=-$. Thus definite false is $-_u$, definite true $+_1$, and exact unknown is $+_u$ together with $-_1$. Define $\overline u=1$, $\overline1=u$. A signed negation pushes through by exchanging the sign and threshold $k\mapsto\overline k$.
+
+\begin{definition}[Atomic evidence contract]
+For each atomic signed judgment specify a data type $E(h,p,O,a,k,\epsilon)$ and a total validator. Valid inhabitants imply the indicated threshold inequality. For a closed finite snapshot, assume in addition the validator admits a constructible inhabitant whenever the inequality holds. For an online snapshot, soundness alone suffices. The checker, interpretation and observations are part of the trusted boundary; an authenticated utterance of $a$ establishes the utterance, not the factual truth of an arbitrary $a$.
+\end{definition}
+
+The witness family $\W^{\epsilon}_k(h,p,O,A)$ is recursively generated by Table~\ref{tab:types}. Write $\W(B)$ for the fixed sign, threshold and label when unchanged, $\W_{i,Q}(A)$ for reindexing, and $\sum$ for an explicitly tagged dependent sum, $\prod$ for a finite dependent tuple keyed by the actual index. Negation has a wrapper retaining its premise. The membership test for $Q$ is decidable against the same frame. This table is a type former algorithm, not an inference of a protocol's axioms from observations.
+
+\begin{table}[ht]
+\centering\small
+\caption{Evidence types for the signed threshold fragment; $\neg$ uses the opposite sign and complementary threshold.}
+\label{tab:types}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Formula & $\W^+_k$ & $\W^-_k$\\
+\midrule
+$a$ & $E(h,p,O,a,k,+)$ & $E(h,p,O,a,k,-)$\\[2pt]
+$\neg B$ & $\W^-_{\overline k}(B)$ & $\W^+_{\overline k}(B)$\\[2pt]
+$B\wedge D$ & $\W(B)\times\W(D)$ & $\W(B)+\W(D)$\\[2pt]
+$B\vee D$ & $\W(B)+\W(D)$ & $\W(B)\times\W(D)$\\[2pt]
+$\Box B$ & $\prod_{i\in O}\W_{i,O}(B)$ & $\sum_{i\in O}\W_{i,O}(B)$\\[2pt]
+$\exists_{\Q}B$ & $\sum_{Q\in\Q}\W_{p,Q}(B)$ & $\prod_{Q\in\Q}\W_{p,Q}(B)$\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Derivations.}
+Use judgments $\Gamma\vdash d:T$ where $T$ is one of these generated witness types or its sum/product component, and $\Gamma$ is a context of reusable verified evidence variables (not a context of linear channel occurrences). The introduction rules for any finite nonempty family $T_i$ are
+\[
+\frac{(\Gamma\vdash d_i:T_i)_{i\in J}}
+ {\Gamma\vdash\kw{all}_J(\vec d):\prod_{i\in J}T_i}
+\qquad
+\frac{j\in J\quad \Gamma\vdash d:T_j}
+ {\Gamma\vdash\kw{one}_j(d):\sum_{i\in J}T_i}.
+\]
+Eliminations are projection at an actual index and case analysis with a common result type (all branches checked). Variables are typed by lookup; atomic leaves are checked values of the indexed atomic type; cut is substitution of a derivation for a variable in a derivation. For the negation row the sole premise has the specified opposite sign and threshold; wrapping and unwrapping are inverse. Annotation of the index, label, and constructor prevents changing $O$, $h$ or the threshold during elimination. More explicitly, the characteristic positive coalition rule and its full negative counterpart are
+\[
+\frac{Q\in\Q\quad(\Gamma\vdash d_i:\W^+_{k,i,Q}(B))_{i\in Q}}
+ {\Gamma\vdash\kw{one}_Q(\kw{all}_Q(\vec d)):\W^+_k(\C B)}
+\]
+\[
+\frac{(j_Q\in Q\quad\Gamma\vdash d_Q:\W^-_{k,j_Q,Q}(B))_{Q\in\Q}}
+ {\Gamma\vdash\kw{all}_{\Q}((\kw{one}_{j_Q}(d_Q))_Q):\W^-_k(\C B)}.
+\]
+The second rule demonstrates the asymmetry: knowing that one coalition has failed does not demonstrate that every coalition has failed. A proof of falsity may require an exhaustive closed model or a certified blocking set; the absence of a vote is not such a proof. Elimination of a positive coalition yields an actual admissible open and a function mapping each member to its evidence, not a free-standing proposition that \emph{all} nodes voted.
+
+\begin{theorem}[Finite observation adequacy]\label{thm:adequacy}
+At a fixed finite snapshot whose atomic contracts are sound and constructively complete, a closed checked witness of $\W^{\epsilon}_k(h,p,O,A)$ exists iff the signed judgment holds. More generally, any checked derivation using only valid atomic inputs is sound without atomic completeness.
+\end{theorem}
+\begin{proof}
+Induct on $A$. The atomic case is the contract. For negation $\den{\neg B}\ge k$ iff $\den B<\overline k$, and its complement follows similarly. A finite minimum exceeds or equals the threshold iff every argument does; it is strictly below iff at least one argument is. Dually a finite maximum exceeds or equals it iff at least one argument does; it is below iff every argument is. Apply the induction hypothesis to each indexed argument. These clauses give both the constructors from witnesses and their soundness; decidable enumeration of a closed finite frame gives the choices needed for the converse. Type checking of products, sums, projection and case analysis preserves validity of inhabitants by their definitions. The statement extends to derivations with open evidence variables by closing them with valid values.
+\end{proof}
+
+This is completeness of witnessed \emph{evaluation} at a specified closed finite model, not completeness of proof search for arbitrary semantic entailments or the entire modal logic. The beta rules for product projection, tagged case analysis, and cut justify substitution on proof objects; they do not by themselves implement an atomic distributed effect. Inference rules for admissible transitions of an actual algorithm, such as an honest-voting discipline, are separate from these semantic introduction rules.
+
+\section{Proofs as asynchronous join processes}
+\label{sec:terms}
+A realizer consumes or produces evidence on channels. We use the notation $x!v$, $P\mid Q$, $0$ and $\join(p_i\leftarrow x_i)_{i\in J}\{P\}$ for an asynchronous lift and a one-shot, atomic join with a continuation. Private names $\nu x$ below are an explicit hygienic macro (in a closed-theory-of-names implementation, fresh quoted names or an appropriate capability allocator); unrestricted quote, drop and arbitrary name-equality tests are outside the proof. Pure total functions can compute constructors or check values; a failing validator does not trigger the continuation. The fragment has no implicit negative tests, timeouts or persistent receives.
+
+For a proof derivation $d:T$, define $\mathcal A(d;k)$ to be a process with a private, one-shot result port $k:T$. Read-only free variables of $d$ are immutable evidence values, supplied by the environment. A leaf outputs the checked value; a variable copies its value. The main clauses are
+\begin{align*}
+ \mathcal A(\kw{all}_J(\vec d);k)
+  &=\nu\vec x.\left(\mathop{\mid}_{i\in J}\mathcal A(d_i;x_i)
+   \mid \join(v_i\leftarrow x_i)_{i\in J}\{k!\kw{all}_J(\vec v)\}\right),\\
+ \mathcal A(\kw{one}_j(d);k)
+  &=\nu x.(\mathcal A(d;x)\mid \join(v\leftarrow x)\{k!\kw{one}_j(v)\}),\\
+ \mathcal A(\kw{proj}_i(d);k)
+  &=\nu x.(\mathcal A(d;x)\mid \join(v\leftarrow x)\{k!v_i\}).
+\end{align*}
+Negation wrappers use a unary continuation. Case analysis similarly receives the tagged value, dispatches exactly the branch selected by its tag, and extends that branch's environment with its payload. A cut $\kw{let}\ z=d\ \kw{in}\ e$ elaborates to
+\[
+ \nu x.\left(\mathcal A(d;x)\mid \join(z\leftarrow x)\{\mathcal A(e;k)\}\right).
+\]
+In particular, with fixed $Q$, coalition introduction creates $|Q|$ private evidence ports and joins \emph{all} of them. The output packages $Q$ as a witness, not just a Boolean authorization. The result is consumed only once even if its data may be copied. Distinct evidence channels and linear one-shot continuations are the resource discipline; evidence may be reused but an input occurrence may not be reused. Rule-specific atomic producers that query the network must establish the input contracts, including authentication and the version/index of each result. A proof of a future conditional transition is not an atomic producer.
+
+\begin{theorem}[Operational realization]\label{thm:realize}
+For a well-typed finite derivation with valid supplied evidence, private internal ports, one-shot joins, total constructor operations and sound atomic producers, every result emitted by $\mathcal A(d;k)$ is a valid inhabitant of $T$, and at most one result is emitted. If all demanded producers eventually supply their values and continuously enabled internal joins eventually fire, then a result is emitted. For supplied closed values and reliable internal reduction, its payload is the ordinary value of the proof expression (up to the explicit wrappers).
+\end{theorem}
+\begin{proof}
+Induct on the elaboration structure. A leaf or variable emits one valid value if supplied. Each product node waits for exactly one result from each fresh child port; no external term can inject or consume an output there. When its atomic join fires, the premise values satisfy the type by induction; packing is a valid inhabitant of the product. The one-shot join has no second firing. Sum introduction and projection are the corresponding unary arguments; case analysis activates only the checked branch and cut supplies the typed value to all uses of its bound evidence variable. At every intermediate step the components are suspended or obey these invariants, so the argument covers all schedules, not just a selected execution. For progress, apply the finite tree induction to each demanded child, then use persistence of a fully populated private join and the fairness premise. For closed pure derivations the same induction gives the compositional evaluation result. No adversarial delivery premise follows from proof validity.
+\end{proof}
+
+\paragraph{Dynamic choice.}
+A preselected quorum may contain a silent participant. Instead, an incremental collector can maintain a persistent verified fact map keyed by $(h,p,Q,A,k,\epsilon)$ or, for open-independent observations, $(h,p,A,k,\epsilon)$. It chooses an actual $Q$ satisfying the generated product constraints and emits $\kw{one}_Q(\kw{all}_Q(\vec v))$ using a single private output token. Eligibility is tested against the immutable snapshot or monotone facts at the same index; it cannot be retargeted on a race. This is a \emph{search} over derivations using the kernel, not a proof of availability of any quorum. The naive search is exponential in $|I|$ for arbitrary explicit families (linear in their enumeration size times per-set verification); for a monotone cardinality threshold on pointwise validated evidence a count of distinct members suffices. Progress is conditional on some complete admissible product becoming durably available, fairness, and the search not being starved. A negative judgment requires actual negative evidence or a complete snapshot, not a failed search.
+
+\section{Branching-time witnesses and transport}
+\label{sec:branch}
+The preceding adequacy theorem is about the truth of a formula on a fixed quorum model. It does not establish that the protocol will maintain that truth on every execution. An operational proof needs a second layer.
+
+Let $L=(S,\Lambda,\to,V)$ be a finite labeled transition system generated from a chosen fragment of a GSLT (and its environment); $V$ is a decidable atomic observation map. We use classical Boolean Hennessy--Milner modalities \cite{hm} $\langle a\rangle$ and $[a]$, with $s\models\langle a\rangle\psi$ iff some $a$-successor satisfies $\psi$, and the universal dual. A diamond proof carries a named edge $s\xrightarrow{a}t$ and a witness at $t$. A box proof contains a family over \emph{all} $a$-successors, indexed by the authoritative successor enumeration (the empty family is allowed). A boxed property of the abstract machine cannot be justified by the runtime's log of observed edges. If the state space is unbounded, a symbolic invariant or an inductive successor-cover argument must replace enumeration.
+
+\begin{theorem}[Branching safety certificate]\label{thm:branch}
+Let $G\subseteq S$ be states satisfying a decidable invariant $g$. The property
+\[
+ \Phi_g=\nu X.\bigl(g\land\bigwedge_{a\in\Lambda}[a]X\bigr)
+\]
+holds at $s_0$ iff there is a finite set $B\subseteq S$ containing $s_0$ and a checked family of witnesses that each $s\in B$ is in $G$ and every edge $s\xrightarrow{a}t$ from $s\in B$ has $t\in B$. Such a witness may be represented as a cyclic graph with checked local successor coverage.
+\end{theorem}
+\begin{proof}
+The set operator $F(X)=G\cap\{s:\forall s\xrightarrow a t,\ t\in X\}$ is monotone. A certificate is precisely a post-fixed point $B\subseteq F(B)$ containing the initial state; hence it is included in the greatest fixed point. Conversely take the reachable set from $s_0$; all its states are in the greatest fixed point by closure, so each satisfies $g$ and all successors are in the reachable set. The reachable set is finite and the required local witnesses are obtained from the finite graph and decidability of $g$.
+\end{proof}
+This is the finite certificate of an invariant, not a proof of liveness by arbitrary cyclic reasoning. An eventuality needs additional evidence (e.g., a ranking function for a well-founded attractor, or an appropriate parity/fairness certificate). A choice of process term can expose exactly which proof choices are operational and which branches an adversary controls. In a probabilistic setting one must account for the transition kernel, not just its support.
+
+For the two graphs in the introduction, the formula $\langle a\rangle(\langle b\rangle\top\wedge\langle c\rangle\top)$ distinguishes them. A proof for the first uses the \emph{same} intermediate state for the two conjuncts; combining evidence from different $a$-successors of the second is invalid. This role of the shared intermediate state parallels the observer-block index in Section~\ref{sec:cordial}. Both prevent a proof from conflating incompatible possible worlds.
+
+\paragraph{Adequacy and changing languages.}
+The broader OSLF construction \cite{ladl,lawvere,oslf} extracts a context-indexed transition coalgebra from a GSLT, observation signature and chosen aggregation/weighting structure. The adequacy-oriented member characterizes the corresponding weighted bisimilarity by its generated logic under its hypotheses; the Hypercube member generates useful classifiers without claiming that equivalence. The Boolean, image-finite case below is sufficient for the present core. Finite conjunction and negation are essential for separating states which offer the same individual actions in different branches. To make the transport claim precise, for a strict operational map $(f,\ell):L\to L'$ require for all $s$ and $a$:
+\[
+ \{f(t):s\xrightarrow a t\}=\{t':f(s)\xrightarrow{\ell(a)}t'\},
+ \qquad V(s)=V'(f(s))
+\]
+on the shared atomic vocabulary, and restrict target observations to translated labels. This is the Boolean strict-morphism special case in \cite[transport proposition]{oslf}, stronger than preservation of bisimilarity as a relation between source terms.
+\begin{proposition}[Strict transport]\label{prop:transport}
+For every Boolean modal formula $\psi$ over the source observation interface, $s\models\psi$ iff $f(s)\models\ell_*(\psi)$, where modalities are relabeled by $\ell$ and atoms by the common observation interface. For finite graphs the same assertion holds for $\Phi_g$ when $g$ is transported and the box conjunction ranges only over translated labels.
+\end{proposition}
+\begin{proof}
+Induction on the formula: use the atomic equality, the Boolean connectives, and equality of the two successor sets for diamond and box. For the invariant, each source path maps to a target path, and by the backward part of equality every target path over translated labels from $f(s)$ lifts inductively to a source path (choose a preimage successor for each step). The reachable-state characterization of Theorem~\ref{thm:branch} transfers $g$ in both directions. Finite witnesses can be pushed forward by mapping their nodes and edges; a target witness can be pulled back along the source reachable graph, with successor coverage checked against the source. This need not preserve proof identity or size.
+\end{proof}
+Hennessy--Milner adequacy on image-finite Boolean systems is the converse of bisimulation invariance: if two states agree on all formulas but an edge cannot be matched, for each of finitely many candidate matching successors choose a distinguishing formula, orient it by negation, and conjoin them inside a diamond. The empty case uses $\top$. This contradicts logical equivalence. Thus logical adequacy gives a way to \emph{test} bisimulation preservation of context-carrying translations, and strict transport explains how specifications can be pulled back. Arbitrary weak encodings, observation extensions, or changes of weight algebra require more; we do not resolve the general functoriality conjecture of \cite{oslf}. In particular the adapter below is a stuttering refinement, not an instance of this strict map merely because it realizes a channel interface.
+
+\section{A deterministic case: nested causal coalitions}
+\label{sec:cordial}
+A useful proof system should express more than a threshold signature. We adapt the safety argument for Cordial Miners \cite{cm}, a Byzantine atomic-broadcast protocol over a blocklace. This case also exposes why proof indices must track causal structure rather than only a count of endorsements.
+
+Let $n=|I|>3f$, $\F=\{F\subseteq I:|F|\le f\}$, and set
+\[
+ q=\lfloor(n+f)/2\rfloor+1,\qquad \Q=\Q_q.
+\]
+Then $q\le n-f$ and $2q-n>f$. More generally, let $\F$ be a downward-closed family of admissible faults and require honest intersection:
+\begin{equation}\label{eq:honest}
+ \forall Q,R\in\Q,\ F\in\F,\quad (Q\cap R)\setminus F\ne\varnothing.
+\end{equation}
+This is not the semitopological axiom on opens; it is a protocol-specific premise. Availability requires a separate condition, $\forall F\in\F\ \exists Q\in\Q:Q\cap F=\varnothing$, and a suitable network/progress theorem.
+
+\paragraph{Causal evidence.}
+Let $D$ be a finite closed authenticated view of a hash-linked directed acyclic graph of blocks; $\clos c$ is the immutable verified ancestor closure including $c$. Write $b\bowtie b'$ when distinct blocks have the same author and are mutually incomparable. Define
+\[
+ \Ap(a,b)\equiv b\in\clos a \ \land\ 
+          \forall b'\in\clos a\ .\ \neg(b\bowtie b').
+\]
+Approval is a closed computation on the \emph{observer block's} closure. It is not the assertion that no conflicting block has ever been sent. A complete validated closure justifies the negative conjunct. Assume all valid blocks meet the source protocol's cordiality/repelling conditions, and in the global admissible history the blocks authored by any correct participant form a chain. Membership, authenticated attribution, digest binding, leader election and validity of closure are modeled premises. We use the pointwise version of the positive coalition constructor:
+\begin{align*}
+ \Rat(D,b)&=\sum_{Q\in\Q}\prod_{i\in Q}\sum_{a\in D}
+       \bigl(\kw{author}(a)=i\bigr)\times\Ap(a,b),\\
+ \SR(D,b)&=\sum_{R\in\Q}\prod_{i\in R}\sum_{c\in D}
+       \bigl(\kw{author}(c)=i\bigr)\times\Rat(\clos c,b).
+\end{align*}
+Each conjunction includes the indicated checked proposition as a witness type; quantification over blocks is a finite dependent sum at the explicitly given context. The second layer requires an \emph{inner ratification proof in each particular outer observer's closure}. Reusing arbitrary approvals from the union of all views is not a valid inference. The type is an instance of the general kernel with certified block-selection atomic evidence. It yields two nested distinct-author join collectors, with indexing enforced when opening each inner package. On a wave $r$ of width $w$ (3 in the eventually synchronous version, 5 in the asynchronous variant), taking the protocol's depth convention with its genesis case, the final-leader witness includes the election proof and $\SR(D_{\le r+w-1},b)$ for a leader block $b$ of depth $r$.
+
+\begin{lemma}[Ratification excludes conflicting forks]\label{lem:fork}
+Under the authenticated global-history and correct-author chain premises and \eqref{eq:honest}, no two equivocating blocks $b\bowtie b'$ can both have ratification witnesses, even in different closed views of that history.
+\end{lemma}
+\begin{proof}
+Open both witness packages to obtain $Q,R$ and their approval-block maps. By \eqref{eq:honest} there is a correct $i$ in their intersection. Let $a,a'$ be that author's selected approval blocks for $b,b'$. They are comparable; assume $a'$ is in $\clos a$ (the other case is symmetric). Then $a$ observes both $b$ and $b'$ by transitivity, contradicting $\Ap(a,b)$. The honest identity is a ghost proof witness, not an identity the live collector needs to discover.
+\end{proof}
+
+\begin{lemma}[Causal propagation of a final anchor]\label{lem:prop}
+Suppose an elected leader $b$ of depth $r$ has the wave-bounded final witness above. A later cordial leader $z$ in a subsequent wave ratifies $b$ in $\clos z$ provided its immediate preceding depth is at least $r+w-1$.
+\end{lemma}
+\begin{proof}
+Eliminate super-ratification to get $R$ and blocks $c_i$ of depth at most $r+w-1$, each carrying $\Rat(\clos c_i,b)$. Eliminate cordiality of $z$ to get a quorum $Q$ of parents $a_i$ at its immediately preceding depth. Choose a correct $i\in Q\cap R$ using \eqref{eq:honest}. Its blocks $a_i,c_i$ are comparable and depth is strictly increasing along a nontrivial ancestry path. Thus $c_i\in\clos a_i\subseteq\clos z$. The inner ratification witness is valid in the larger view by inclusion, because all approval predicates are relative to immutable approving blocks. No inference assumes that $Q\cap R$ is itself an open.
+\end{proof}
+
+These lemmas are proof-theoretic versions of key causal safety steps in \cite{cm}. The finite term assignment compiles the nested witness construction, with checked inclusion transport. The deterministic ordering function must separately establish prefix agreement: follow the greatest earlier ratified leader, and append approved blocks not in the predecessor closure in a deterministic causal order. Lemma~\ref{lem:prop} ensures that a previously final anchor cannot be skipped by the decreasing-depth predecessor recursion, while Lemma~\ref{lem:fork} excludes conflicting same-depth leader choices under unique election. The precise ordering, validity, nonduplication, dissemination, leader availability and source liveness proof remain the source protocol's obligations; the paper does not claim to synthesize all of Cordial Miners or to replace its atomic-broadcast proof. The companion case-study derivation \cite{cases} gives more details. The novel use is that the causal proof object is reified at a programmable communication interface. Source-level correctness and its realization must be separately bound in the admission certificate.
+
+\section{Extracting correction from consensus evidence}
+\label{sec:codes}
+Consensus ordinarily uses codes to reduce communication costs. Can the proof of a consensus property instead determine what should be encoded? The answer is qualified: a proof can make the necessary separation conditions and holder sets explicit; the algebraic encoding and channel-realization theorem have their own premises. In particular agreement has a \emph{single-history} quantifier, while error correction compares \emph{two possible explanations} of one corrupted observation.
+
+\begin{definition}[Proof-observation channel]
+Fix a finite message space $M$, finite nonempty coordinate alphabets $A_i$ for $i\in I$, and nonempty finite presented witness families $W(m)$ with projection $\pi:W(m)\to\prod_i A_i$. A constructive section $w_m\in W(m)$ can be chosen, or supplied, for each $m$. Let $\F$ be the nonempty downward-closed fault family and $\E$ a nonempty known erasure family containing $\varnothing$. An observation $(E,r)$ with $E\in\E$ and $r\in\prod_{i\notin E}A_i$ fits $w\in W(m)$ under $F\in\F$ if $r_i=\pi_i(w)$ for $i\notin E\cup F$. Faults not erased may alter symbols arbitrarily. Write $\Delta(c,d)=\{i:c_i\ne d_i\}$.
+\end{definition}
+A finite presentation need not enumerate all proofs of the protocol: it must present all possible \emph{projected} words in the particular observation relation, with verifiable representatives and an effective fitting test. No cryptographic hash is treated as an injective map into arbitrarily many message bits.
+
+\begin{theorem}[Two-world separation and extraction]\label{thm:extract}
+The following are equivalent:
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=0pt]
+\item for every $m\ne m'$, $w\in W(m)$, $w'\in W(m')$, $F,F'\in\F$, and $E\in\E$,
+\begin{equation}\label{eq:separation}
+ \Delta(\pi(w),\pi(w'))\not\subseteq E\cup F\cup F';
+\end{equation}
+\item every fitting observation determines exactly one protected message among its possible witnesses;
+\item there exists a total decoder returning either a uniquely fitting message with a checkable representative/fault explanation or rejection, which is correct on every fitting observation.
+\end{enumerate}
+If the input supplies a constructive section $w_m$, $m\mapsto\pi(w_m)$ is an encoder. For $|F|,|F'|\le f$ and $|E|\le s$, \eqref{eq:separation} specializes to inter-message Hamming distance at least $2f+s+1$ (for nontrivial $M$).
+\end{theorem}
+\begin{proof}
+If the same observation fits two different messages, they must agree at every coordinate outside $E\cup F\cup F'$, contradicting (i). Conversely, suppose (i) fails. At each unerased coordinate outside $F$ require the first word's symbol, and outside $F'$ the second's. Where both requirements apply the symbols agree by the failed separation premise; where neither applies choose any symbol. The constructed observation fits both. For (ii) to (iii), enumerate the finite presented witness projections and faults, check fitting, group by \emph{message}, and retain a representative for each message. Reject if there are zero or multiple distinct fitting messages; return the unique message and a fitting proof otherwise. This algorithm terminates. The converse follows because no decoder can return two different correct results on one input. For the uniform bound, any set of at most $2f+s$ coordinates is covered by the union of two allowed error sets and one erasure set, and no larger set is. The encoder follows by substitution of the section.
+\end{proof}
+
+The theorem does not in general recover the original proof, signer set, or actual fault set, only the protected projection. It is sound to reject damage outside the certified relation when the test fails; it is not guaranteed that an arbitrarily damaged word will be rejected instead of decoding to another legitimate word. Authenticated context, validity checks and explicit fault assumptions are essential. The finite baseline decoder may be exponential; a chosen algebraic code permits a different, independently verified efficient decoder.
+
+\paragraph{Why quorum safety is insufficient.}
+For $I=\{1,2,3,4\}$, $q=3$, $f=1$, every two quorums intersect in at least two identities, more than one Byzantine fault. Yet two admissible projections can differ in exactly two locations if their observation relation forgets the rest (e.g., $0000$ and $1100$). The observed word $0100$ fits both, using different error sets of size one. Single-history agreement cannot rule out this cross-history ambiguity merely by one-world intersection. The point is not that this is a model of every correct consensus protocol, but that intersection alone imposes no necessary separation on arbitrary observations. The two-world quantifier is a substantial design choice in extraction.
+
+\paragraph{Receipt-refined holder extraction.}
+Consider a proof of finality augmented with receipt assertions indexed by $(h,\kw{object},\kw{code},i)$. A valid receipt proves, under the storage interface, that correct holder $i$ retained its authenticated coordinate of a single valid codeword until the specified recovery horizon. This is not entailed by Cordial Miners' approval of a block digest. One may annotate each evidence leaf with a holder set, union the guaranteed holders at conjunction, and retain the alternative holder sets at tagged disjunction. Nested causal proofs propagate only holder claims certified for the same object, code and horizon; different inner quorums do not automatically provide disjoint holders. A checked proof can thereby produce a family $\mathcal H$ of possible guaranteed holder sets, with inclusion-preserving proof transport.
+
+For erasure-style recovery, let $B$ be a permitted additional unavailable-holder mask. Let invalid or nonresponding fragments be recognized as erasures by verified coordinate authentication and a binding valid-word mechanism. Then every admitted recovery has at least the coordinates $H\setminus(F\cup B)$ from honest reachable holders, for some $H\in\mathcal H$. Define
+\begin{equation}\label{eq:k}
+ k_* = \min_{H\in\mathcal H, F\in\F, B\in\E}|H\setminus(F\cup B)|.
+\end{equation}
+If $k_*\ge1$, any length-$n$ MDS code of dimension $1\le k\le k_*$ over a sufficiently large field gives an erasure decoder for this interface, provided all accepted coordinates are bound to that same valid word. Proof: the guarantee supplies at least $k$ distinct valid coordinates; any such $k$ determine the encoded message by the MDS property. If invalid coordinates cannot be identified, apply Theorem~\ref{thm:extract} instead, accounting for adversarial symbols and erasures. Mere signatures from a Byzantine dealer do not establish valid-word binding; a verified dispersal or commitment protocol is a separate requirement. For arbitrary nonuniform recovery sets the family, not just its minimum cardinality, is the output of extraction. It can guide more specialized linear codes.
+
+\paragraph{Cordial instance.}
+For $n=7,f=2,q=5$, add a receipt requirement to each member of a ratifying quorum for a common block body and valid codeword, retained for the recovery horizon. With no additional unavailable honest holders, $k_*=q-f=3$. Over $\mathbb F_7$, map $m=(m_0,m_1,m_2)$ to
+\[
+ E(m)_i=m_0+m_1i+m_2i^2\pmod 7,\qquad i=0,\ldots,6 .
+\]
+Every nonzero degree-at-most-two polynomial has at most two roots; hence distinct words differ in at least five coordinates. Interpolate from any three verified positions. The code can also correct up to two arbitrary symbol errors in a full seven-coordinate word, or any combination $2f_{\rm sym}+s\le4$ of unlocated errors and erasures, but that is not the same model as receipt-refined quorum recovery. The full-word condition is stronger in a different direction. For a stripe of large symbols the nominal payload redundancy is $7/3$, excluding signatures, proofs, metadata and retries. This is a conditional realization of the extracted holder contract, not a new algebraic code or a claim that the unmodified Cordial Miners transport already satisfies it.
+
+\section{Proof-indexed generalized channels}
+\label{sec:channel}
+We now distinguish three uses of code. A \emph{payload} channel must recover exactly each authorized source occurrence. An \emph{evidence} channel may recover only a fact or qualification backed by a fitting witness, not the original proof. A \emph{decision} channel admits competing proposals and yields a valid agreed output or abstention under a specified consensus contract. These are different interfaces; an agreement output is not a transparent substitute for an arbitrary input value. This section proves substitution for the first kind and gives a typing boundary for the other kinds.
+
+\paragraph{Source semantics.}
+Use finite asynchronous rho-style store processes
+\[
+ P ::= 0\mid (P\mathbin{|}P)\mid x!v\mid\join(p_1\leftarrow x_1\ \&\ \cdots\ \&\ p_m\leftarrow x_m)\{P\}.
+\]
+The ampersands denote one simultaneous join, consistent with the f1r3lang distinction between atomic joins and sequential receives. Values and names are fixed typed first-order objects; patterns are pure and total. There are no exposed occurrence identifiers, unrestricted reflection, recursion, negative tests, timeout observations, persistence or external effects in the core. We use the store machine abstraction of exposed asynchronous output. State $s=(A,M,U)$ contains an indexed set of active control instances $A$, a multiset of unconsumed tokens $M$ of the form $(o,x,v)$, and an issued-ID set $U$. Each send instance consumes its active output, creates a fresh logical occurrence $o$, records issuance in $U$, and inserts its token. For an active join $j$ with arity $m$, choose $J\subseteq M$ of $m$ distinct occurrences matching the pattern/name constraints; write $\kw{match}(j,J)=\sigma$. Its step removes $J$ and substitutes into the continuation atomically. In particular a join with repeated names needs distinct occurrences. The abstract transitions are
+\[
+ \frac{x!v\text{ active as }i\quad o\notin U}
+ {(A,M,U)\xrightarrow{\send(o,x,v)}(A\setminus\{i\},M+\{(o,x,v)\},U\cup\{o\})},
+\]
+\[
+ \frac{j\in A\quad J\subseteq M\quad |J|=m\quad\kw{match}(j,J)=\sigma}
+ {(A,M,U)\xrightarrow{\take(j,J)}
+ ((A\setminus\{j\})+\kw{activate}(P_j\sigma),M-J,U)}.
+\]
+Continuation activation is normalized (including deterministic parallel flattening) and uses fresh control IDs. Labels record logical interactions for the proof; they need not be exposed to the program. The scheduler may choose any matching join. This is not FIFO, broadcast, or exactly-once end-to-end service unless supplemented by the corresponding progress and matching assumptions.
+
+\paragraph{Polarized target.}
+For $P(x)\mid Q(x)$, factor each side's send and receive uses into local positive and negative endpoints, respectively:
+\[
+ P^\pm(x^+,x^-)\mid C(x^+,x^-,y^+,y^-)\mid Q^\pm(y^+,y^-).
+\]
+The same construction connects any number of components through a logical occurrence pool. A pair of forwarding processes without a common matching ledger is not enough: both endpoints might consume the same transformed token. The target state $t=(A,L,U,Z)$ has a ledger $L$ mapping every issued occurrence to $(x,v,\kw{status})$ with status pending, ready or spent. The stored $v$ is ghost at the abstraction level; a concrete adapter need not retain plaintext. $Z$ collects encoding, fragment, receipt and other internal state. The following transitions define the abstract adapter:
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item \textbf{Register.} An authenticated active output, authorized for $x$, consumes its control instance and reserves a fresh $o$, atomically adding pending $L[o]=(x,v,\kw{pending})$ and extending $U$. Issuance binds epoch, channel, type, occurrence and payload commitment. The audit label is $\send(o,x,v)$.
+\item \textbf{Recover.} Pending may become ready only with a checked result of the extraction/recovery contract for that occurrence. Its value, as verified by the binding and validity interface, equals the registered $v$. Recovery, fragment transmission, retransmission, duplicate-rejection and decoding steps are internal ($\tau$).
+\item \textbf{Take.} An active join $j$ matches $m$ distinct ready records, authorizes the endpoint(s) and checks their actual names and values. One atomic action marks all those records spent, consumes $j$, activates its substituted continuation, and emits $\take(j,J)$. No spent record becomes ready again. All accepted requests have unique invocation identities, and replay has no effect on these logical fields.
+\end{enumerate}
+Internal steps not mentioned may change $Z$ only. Authorization is at the occurrence/matching boundary, not a property of the decoder. The abstract ledger is a trusted or refined resource machine; a replicated realization must establish exactly its atomic transitions (including multi-name joins), crash persistence, epoch isolation and fault-model compatibility. A local consuming data store may implement this boundary for a single shard; distributed transactions across shards need additional proof.
+
+\begin{theorem}[Polarized channel substitution]\label{thm:sub}
+Suppose $P=\mid_iP_i$ is a well-typed source process in the specified fragment, and every substituted logical channel is implemented through the polarized target machine above. Assume sound registration binding, authenticated recovery (or a verified exact decoder under the fault model), atomic one-shot take and noninterference with control and other ledgers. Then every target trace, projected by erasing internal steps and mapping polarized endpoint labels to logical ones, is a source trace from $P$. In particular every prefix-closed property of logical audit traces of the source holds for the target under the same assumptions.
+\end{theorem}
+\begin{proof}
+Define
+\[
+ \abs(t)=\left(A,\ \{(o,x,v):L[o]=(x,v,\kw{pending}\text{ or }\kw{ready})\},\ U\right).
+\]
+Maintain unique occurrence records, fidelity to registration, and monotone phase ordering pending $\to$ ready $\to$ spent. Initially the abstraction is the source initial configuration. A register is exactly its corresponding source send; reservation is fresh by hypothesis and changes the same active instance. Internal steps leave $\abs$ unchanged; in particular a valid recovery changes only the pending/ready distinction, with $v$ unchanged. A take selects distinct ready records, hence tokens in the abstract multiset, with the same source substitution by name and value fidelity. It updates abstract control and the multiset by the source join, atomically. Spent records no longer appear and cannot return. Thus every target step is either stuttering or a matching source step, and induction on finite prefixes establishes trace inclusion. Multiple substituted channels share globally unique typed occurrence names; the argument checks each join across their ledger records in one take, so independent internal activities do not invalidate the invariant. For infinite traces, projecting infinitely many non-stutters yields a source execution by the same stepwise construction; finite projection gives a finite prefix. No claim of divergence-freedom follows.
+\end{proof}
+
+One may also transfer a source invariant on the abstract state to every target state by composition with $\abs$. In particular, this is an application of the successor-complete invariant principle for the source: closure of the proof under all \emph{source} steps, not just those exercised in tests, is what licenses target safety. The theorem does not assert all source choices are continuously available in the target: a delayed recovery can temporarily hide a branch. To obtain weak/branching bisimulation or preserve specific modal availability claims, one needs a backward matching condition up to admissible internal recovery, appropriate divergence constraints, and a compatible observer that cannot inspect hidden transport internals. This is where the observer-sensitive GSLT account matters. Full reflective contexts that can quote the new adapter are not covered.
+
+\paragraph{Type and link contract.}
+Define a proof-indexed interface descriptor
+\[
+ \kw{Chan}(A;\Phi,\F,\mathcal E,\kw{Prog},\eta;\mathcal O)
+\]
+where $A$ describes payload, evidence or proposal/decision shape, $\Phi$ is the semantic safety contract, $(\F,\E)$ the fault model, $\kw{Prog}$ a stated conditional progress contract, $\eta$ a maximum probability of specified failure (zero for an exact theorem), and $\mathcal O$ the observation interface. The type is an abstract certificate-carrying descriptor, not an existing DDL sort form or a claimed complete type system. A separately checked tuple binds:
+\[
+ \bigl(\Phi,d,\mathcal A(d),\pi,E_\pi,D_\pi,\kappa_{\rm sep},
+       \kappa_{\rm branch},\kappa_{\rm sub},\kappa_{\rm host}\bigr).
+\]
+Only the components needed for the particular channel kind are mandatory. The witness-producer proof and branch invariant can refer to a different, explicit model of the protocol from the channel source; the substitution proof connects the models, not just the types of their data. Here $\kappa_{\rm host}$ is the proof of implementation refinement for the component including its actual cryptographic, storage, state and scheduling boundaries. In the finite abstract paper it is a premise of an actual deployment, not an available proof.
+
+A linker may admit a channel implementation at a use site demanding a contract only if the demanded fault scenarios are within the offered certified family, offered safety implies demanded safety under a compatible observation map, the offered progress guarantee meets the demands under their assumptions, and the offered risk budget is no larger than that permitted by the caller. Data interface, authority, membership epoch, and certificate hashes must match. Sharing a fault domain across composed channels invalidates independent-probability multiplication unless separately proven; a union bound on explicitly enumerated failure events is valid without independence. A payload channel from Theorem~\ref{thm:sub} can preserve ordinary trace safety. A decision channel instead requires its own spec (agreement, validity, nonduplication and progress of decisions) and cannot refine a transparent payload port merely by returning a chosen value of the same data sort.
+
+\paragraph{DDL integration and lowering.}
+The appropriate f1r3lang extension is to bind the proof-indexed contract to a channel declaration whose data theory is presented in DDL and whose generated conditions include checked witness qualification. Current implementation and design must be distinguished. The language's developer and agent documentation \cite{lang} (status dated 21 December 2026, integration branch at \texttt{1bd3114}) documents existing joins, a restricted installable \texttt{Theory} form, typed channels and restricted generated crisp \texttt{where} conditions. In particular, typed channel mobility and more expressive theory constructs are constrained, and graded where clauses on the node are explicitly design work. The paper's $\nu$, join comprehensions, dynamic collector, proof-indexed type and graded qualification are abstract notation, not passing f1r3lang code. An installation pipeline should lower the pure evidence calculus and its join skeletons to a version-pinned core IR, with a checked relation to the Rust event/state machine and the shard's consensus-neutral transition interface. If the implementation cannot preserve the atomic transition boundary or faithful observation model it fails admission. No compilation or production integration is claimed here.
+
+\section{Graded witnesses and temporal correction}
+\label{sec:graded}
+The graded where-clause semantics of \cite{where} makes a sampled protocol an interesting complementary case. In contrast to the deterministic data of Section~\ref{sec:cordial}, a Snowman poll is an observation of a sampling effect that can produce incorrect support. Fix a poll snapshot $d$ with $k$ indexed sample slots, a candidate predicate $\psi$, and verified per-slot support grades $g_j(d,\psi)\in[0,1]$ (more generally a specified finite ordered grade domain). Slots are tied to the authorized sampled identities and poll version; repeated identities may occupy several slots only as allowed by the sampling specification. The grade is not by itself a probability of agreement. Use the partial-synchrony Snowman variant of \cite{snow}, not the original Avalanche DAG or any unpinned deployed implementation. To realize the local modality in Definition 9 of \cite{where}, introduce a fresh observer point $o_d$ with grade $1$, and opens $\{\varnothing\}\cup\{\{o_d\}\cup J: J\subseteq\{1,\ldots,k\}, |J|\ge a\}$. The observer contributes the multiplicative unit, not a sampled vote. This is a semitopology, and the grade at $o_d$ under the max--min quorum algebra of \cite[Definitions 9 and 13]{where} is
+\[
+ G_a(d,\psi)=\max_{J\subseteq\{1,\ldots,k\},\ |J|\ge a}\min_{j\in J}g_j.
+\]
+This is the $a$-th largest grade: the top $a$ slots attain it and every eligible set contains at least one slot no greater than it. Different frames may overlap in slots without sharing honest validator identities, so the honest-intersection lemma does not apply to these frames. For threshold $0<c\le1$ the exact cut is
+\begin{equation}\label{eq:grade}
+ G_a(d,\psi)\ge c
+ \iff \exists J,\ |J|\ge a,\ \forall j\in J,\ g_j\ge c .
+\end{equation}
+The forward direction chooses an attaining $J$ by finiteness; the reverse uses the displayed minimum. Thus the witness is a sum over eligible sets of products of verified graded observations, with a proof for each cutoff. This is a crisp judgment \emph{about a graded observation}. The weighting $G_a$ and the selection of an attaining or qualifying set are different operations, and neither is the state-dependent selection of the next preferred value. A nonzero where-guard that erases its grade on reduction does not implement an arbitrary cutoff $c$; it must reify $G_a\ge c$ and produce the corresponding dependent package.
+
+For the Boolean restriction let $g_j=1$ only for an eligible, authentic, timely supporting reply; $0$ otherwise. With $c=1$, \eqref{eq:grade} is exactly the threshold poll qualification (no soft weights are attributed to the published Snowman protocol \cite{snow}). A missing reply and an explicit dissent may both fail the support test but are distinguishable as evidence. A dynamic proof term may produce
+\[
+ \kw{qualified}(d,\psi,J,(v_j,\pi_j)_{j\in J}),
+ \qquad \pi_j:g_j(d,\psi)\ge c ,
+\]
+then join on this package and a private linear state token. The transition must verify that its candidate, state version, epoch and poll identity match the witness, and obey the source's preference and locking rules: an arbitrary argmax over grades is not Snowman.
+
+\paragraph{Temporal evidence and fault probability.}
+Suppose a monitoring predicate has false-qualification indicators $X_t$ on eligible polls. For every admissible history for which a false claim remains under test, assume $\Pr(X_t=1\mid\mathcal H_{t-1})\le p$ for a fixed $p$, including scheduler, adversary and sampling assumptions; if the false-test condition ceases to hold, stop or reset the test. For Boolean slots sampled independently conditionally on that complete history, each offering erroneous support with probability at most $\theta$, a sufficient one-poll bound is
+\[
+ p=\sum_{i=a}^{k}\binom{k}{i}\theta^i(1-\theta)^{k-i}.
+\]
+The conditional slot hypothesis is strong: dependency, adaptive re-sampling, peer-selection bias, and a reused response across unauthorized positions can invalidate it. Conditional upper bounds can also be proved without independent slots using an appropriate stochastic domination argument; no such bound is inferred from a grade.
+
+For a predeclared run of $\beta$ eligible polls in one false-test window, iterative conditional expectation yields $\Pr(X_t=\cdots=X_{t+\beta-1}=1)\le p^\beta$, without requiring independent whole polls. With at most $N$ preindexed or predictable starting windows and the premise valid at each, the probability of any such false run is at most $Np^\beta$. Neither formula gives a lifetime risk guarantee under arbitrary retries. The correct risk is conditional on the sampling and false-test model and on the event being bounded, not simply a confidence score carried by a term. Moreover the event must cover the actual protocol's bad decision; that is a separate refinement/reduction theorem for Snowman's stateful locking and finality mechanism. An eventual synchronous progress/fallback proof is separate too \cite{snow,frosty}.
+
+For a genuine soft-decision temporal code, let $Y_t$ be a verified numerical score (e.g., $G_a$ or an independently calibrated log-likelihood increment). Under every null history, suppose for some $\lambda>0$ and $\kappa(\lambda)$ one can prove
+\[
+ \mathbb E[\exp(\lambda Y_t-\kappa(\lambda))\mid\mathcal H_{t-1}]\le1 .
+\]
+Then $L_t=\exp(\lambda\sum_{i=1}^tY_i-t\kappa(\lambda))$ is a nonnegative supermartingale with $L_0=1$. If the monitor stops and qualifies when $L_t\ge1/\delta$, the probability of a false qualification at \emph{any} time under the null is at most $\delta$ by the nonnegative-supermartingale maximal inequality \cite{howard}. One proof stops at the first crossing or at $T$: the stopped expectation is at most one by the conditional bound, so the crossing probability before $T$ is at most $\delta$; then take increasing $T$. The temporal code reconstructs a protected decision predicate or separates two history classes, not necessarily a fixed payload. To obtain actual decision correctness, additionally prove under the alternatives that qualification is useful (power/progress), and under the null that accepting the witness causes only the specified bounded-risk effect. A sequence of grades is not inherently calibrated; the moment-bound proof and the protocol link are mandatory.
+
+This is the graded counterpart of two-world separation: exact separation gives disjoint observation sets, whereas a statistical decoder must bound their confused acceptance probabilities uniformly over the admitted adaptive worlds. We carry the number $\delta$ as an effect bound at the channel interface. It may authorize only a risk-tolerant consumer (or be an advisory evidence channel feeding an exact finalizer). In particular the exact transport theorem does not apply to a probabilistic recovery with unaccounted-for failure. No modification of published Snowman finalization or end-to-end Avalanche safety theorem is proved here. The companion temporal analysis \cite{temporal} develops candidate decoders and parameter tradeoffs.
+
+\section{The semantic checksum: collaboration and admission}
+\label{sec:checksum}
+The central methodological claim is not that an AI's proof can be trusted because it is generated by a competent model. It is that a formal interface lets us reject a proposed artifact whenever any of several separately specified obligations fails. Let $\Theta$ be a fixed GSLT/observer/environment presentation (with finite abstractions where needed). An external synthesizer, human or model, may propose the package
+\[
+ (\phi,d,P,G,B,C,\rho_C)
+\]
+where $\phi$ is the contract, $d$ a proof in the evidence/protocol calculus, $P$ the proposed witness-producing term, $G$ the independently specified or extracted operational graph of the component and environment, $B$ a branching certificate, $C$ an optional channel adapter, and $\rho_C$ its refinement certificate. A checker verifies well-formedness, indices, atom and transition contracts, derivation, term assignment/refinement, successor coverage, and channel link constraints. The correct proof model must be fixed by the specification; a proposer cannot make a false theorem true by silently changing the graph, observations, or $\F$. Checkers may be generated from a DDL/GSLT presentation using the appropriate OSLF algorithm, but the checker-generation theorem and the relationship of the supplied model to the actual operational semantics are part of the trusted boundary.
+
+\begin{proposition}[Conditional admission soundness]\label{prop:adm}
+Suppose (1) the semantic interpretation of the contract and its primitive evidence rules is independent of the proposed derivation, (2) $d$ checks, $P$ is the elaboration in Section~\ref{sec:terms} or a checked sound refinement, (3) the safety certificate $B$ is checked against a graph containing \emph{all} transitions of the chosen abstract system under the admitted environment, with the invariant entailing the required trace-safety assertion, and (4) every intervening channel and host refinement preserves the relevant observation/safety semantics. Then every permitted implementation execution satisfies the stated trace-safety property, and every result emitted at a checked evidence interface satisfies its signed judgment. Conditional progress and nonzero risk bounds transfer only through certificates that establish the corresponding progress and risk composition premises.
+\end{proposition}
+\begin{proof}
+Theorem~\ref{thm:adequacy} checks witness validity and Theorem~\ref{thm:realize} supplies it for emitted results. Theorem~\ref{thm:branch} supplies the global safety premise for all abstract branches. Where exact recovery is used, Theorem~\ref{thm:extract} (or the receipt-relative decoding argument) justifies the occurrence fidelity premise under the model; Theorem~\ref{thm:sub} transfers the abstract trace property to each admitted adapter. The stipulated host refinement transfers it to actual observable executions. Composition of trace-inclusion relations is transitive when their label maps and environment assumptions agree. The conclusion has exactly those premises; no proof of the environment or semantic appropriateness of $\phi$ follows from it.
+\end{proof}
+
+We call this a semantic checksum: the formula denotes an independently motivated condition, the proof is independently checkable against its rules, and the term has independently given operational meaning. Term assignment and adequacy/refinement require these readings to coincide on the chosen observation interface. The analogy with a checksum is limited: this is not statistical independence of errors, nor a collision-resistant digest, nor evidence that an agreed-upon specification is the right one. A wrong model, wrong invariant, mistaken primitive contract, or buggy checker can make all three agree falsely. Semantic adequacy is also relative to a chosen observer; if an agent cares about a property that the observation vocabulary cannot express, agreement of the triple at that vocabulary is insufficient.
+
+\paragraph{A collaboration protocol.}
+A practical workflow is to fix a versioned DDL presentation, trusted primitive contracts and environment model first; ask an automated prover or generative model for candidate proof and term; validate both with an independently implemented checker or proof assistant; run countermodels and mutation tests; and require a replayable artifact binding source, model, proof, implementation, version and assumptions before installation. Treat the synthesizer as untrusted, and separate proposal authority from admission authority. Failure of proof checking, unresolved resource typing, unknown or unsupported semantics, or failure to establish refinement must block the relevant effect. This is useful for security against generated code with fabricated correctness claims; it is not an assertion that proof-carrying software eliminates supply-chain compromise, side channels, faulty cryptography or mis-specified requirements. The method places an unusually productive constraint on AI collaboration: critique can target a formula, an inference, a missing branch, or an operational mismatch, rather than treating a prose correctness argument as a single opaque object.
+
+\paragraph{Branching witnesses and agency.}
+An agent reasoning about its potential actions needs an object capable of distinguishing which futures remain open jointly, not just a representative past execution or an unstructured list of outcomes. In a programming-language sense, an appropriate proof object is an explicit branching graph, strategy, or invariant with successor-coverage obligations. The proof-of-necessity and proof-of-possibility distinction of Section~\ref{sec:branch} makes this concrete. A program may offer its proof-carrying channel as an abstraction to another agent, without transferring internal histories that are irrelevant to the agreed observation interface. This motivates the broader investigation of proof-mediated agentic coordination. We do not claim that the fragment characterizes intelligence, agency, or all forms of collaboration; those are research motivations, not propositions established by the paper.
+
+\section{Finite checks, cost and research method}
+\label{sec:eval}
+The accompanying Python artifact is a small independent enumeration of the abstract definitions, not a full network implementation or mechanization of the proofs. It runs using the standard library and enumerates fixed finite instances, including negative controls that falsify deliberately weakened checks. Table~\ref{tab:checks} reports actual output, not synthetic performance results. The checker for the signed kernel recursively validates constructor shape and indexed leaf truth; a separate denotational evaluator computes min, max and negation. The branch graph test compares trace equality to the shared-successor formula. The adapter model tracks two distinct occurrences with equal payload and a single join, and checks each projected transition against a separately defined source relation. The code test enumerates all $7^3$ codewords and all three-coordinate projections. No cryptographic verifier, malicious network, dynamic membership, deployed Rust behavior, full Cordial Miners or Snowman simulation is included.
+
+\begin{table}[ht]
+\centering\small
+\caption{Executed finite sanity checks. Each check is scoped to its small model; paper theorems supply the unbounded-in-size mathematical arguments.}
+\label{tab:checks}
+\begin{tabularx}{\linewidth}{@{}p{.23\linewidth}XX@{}}
+\toprule
+Check & Enumerated result & Negative control or limitation\\
+\midrule
+Signed coalition & 1,296 judgments across 81 valuations; 648 inhabitants validated & Wrong open and missing product member rejected\\
+Quorum agreement & 513 admissible vote/fault assignments ($n=4,q=3,f=1$) & $q=2$ admits a conflicting intersection\\
+Branch witness & Two equal-trace graphs, one satisfying the shared-successor formula & Missing successor rejected by invariant checker\\
+Channel simulation & 10 reachable adapter states; 13 projected transitions & Duplicate-ID take and replay rejected\\
+Polynomial code & 343 words; minimum distance 5; 35 injective three-coordinate projections & Full finite symbol model, no storage or authentication test\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Cost dimensions.}
+For a fixed proof-selected quorum with $q$ leaves, the direct realizer needs $q$ result ports and a product join with $q$ inputs; hierarchical joins can reduce maximum arity but introduce intermediate commitment and scheduling states that require refinement. In the nested Cordial case a naive package can contain $O(q^2)$ approval references, with sharing of immutable ancestor proofs and signature verification caching potentially reducing repeated work. This is an evidence-size upper bound for the displayed skeleton, not a measured message or latency bound for the protocol. A minimum-distance check by enumeration is expensive in witness-family size; extracting a holder family and using polynomial interpolation avoids that enumeration in the chosen erasure interface. The $7/3$ coding factor is a nominal payload cost before verification overhead. A generalized channel adds occurrence registration, readiness checks, replay state, and atomic matching; it may reuse an existing trusted matching implementation rather than require a new global consensus round per send. A graded monitor reduces the need for deterministic agreement for advisory uses but adds sampling and time/risk costs; exact authoritative state updates still need a corresponding exact contract.
+
+The first meaningful performance study would compare three implementations over the same typed application workload and explicit fault model: a protocol-only certified engine with uncoded transport, a receipt-refined coded transport, and the same transport exposed as generalized channels. Measure proof-check time, binary/evidence size, transmitted bytes (including metadata), correct-node CPU and peak storage, goodput, tail latency, and completion under faults. For graded protocols report empirical qualification/calibration separately from proved risk, with identical stopping policies and workload assumptions. A separate AI-collaboration experiment should fix specifications and models, compare unassisted versus model-assisted proof and implementation development under the same independent checkers, and report accepted artifacts, discovered counterexamples, human review time and failure categories. No such comparative measurements have yet been conducted; the value proposition is a testable hypothesis.
+
+\paragraph{Methods and use of AI.}
+The author set the research direction and problem selection: proof-theoretic and rho term assignment for quorum/semitopological models in the wider OSLF programme, branching-time witnesses, reverse consensus-to-code extraction, and consensus-certified typed channels. The conversation-based research process used OpenAI ChatGPT to develop candidate proof rules, definitions, examples, theorem formulations and proof arguments, identify counterexamples and boundary assumptions, prepare and revise manuscript text, and generate the attached Python finite-check harness. The harness was executed on the finite data described above; the results were copied from its output. The model and tool outputs are not independent mathematical verification. This draft records the provenance of those contributions and is subject to the author's independent mathematical, bibliographic and artifact review before submission. No claim is made that the results have been externally reviewed, mechanized, or that AI-generated citations are evidence for a theorem. The intended final submission should retain a precise account of any continued AI use in the research process.
+
+\section{Related work}
+\label{sec:related}
+\paragraph{Process types and proof interpretation.}
+Abramsky's proofs-as-processes \cite{abramsky}, Bellin and Scott \cite{bellin}, and the session-types-as-propositions tradition \cite{wadler} establish a deep relationship between logical derivations, communication interfaces and operational interaction. Our cut is an asynchronous result-port composition of proof witnesses; we do not offer a new equivalence of linear logic and session types, nor inherit deadlock freedom for arbitrary faulty realizations. The new index is a coalition/fault and observation contract, with proof-derived recovery and an explicit communication refinement. Reflective process calculi \cite{rho} motivate treating names, code and language specifications as first-class computational data; the restricted core avoids claiming the full reflective encoding of all operational equivalences. Native Type Theory \cite{native}, the Hypercube construction \cite{hypercube} and the adequacy-oriented OSLF member \cite{oslf} develop general generation of type and observation languages. We instantiate the semantic-to-witness calculation in a concrete consensus setting; merely generating a classifier is not an adequacy theorem.
+
+\paragraph{Proof-oriented distributed systems.}
+PSync \cite{psync} uses a language and fault model to implement partially synchronous algorithms; DiSeL \cite{disel} gives a modular verification discipline for distributed programs and clients; Trillium \cite{trillium} demonstrates intensional refinement with concurrent/distributed separation logic. Correct-by-construction distributed programming and EventML \cite{eventml} connect constructive specification to executable protocols. These approaches offer stronger mechanized and implementation evidence on their respective examples than the present draft. Our question differs: start with collective semantic observations, preserve the index of their constructive witnesses, and use them to select a recovery/channel contract. The approaches are potentially complementary, e.g., using a distributed separation logic to realize the adapter's ledger. Proof-carrying code \cite{pcc} supplies the architecture of an untrusted producer and independently checked certificate. A claim of certification should include the actual executable and all relevant host assumptions, not just source syntax.
+
+\paragraph{Collective reasoning and error correction.}
+Gabbay's semitopologies \cite{gsem} and three-valued fixpoint quorum logic with Zanolini \cite{gz,gb} develop semantics and semantic correctness arguments for distributed algorithms. Their work includes model-checking and logical derivations; this paper supplies an explicit proof-relevant term assignment in a restricted finite setting. Byzantine quorum systems \cite{malkhi} already distinguish intersection requirements for fault models. Classical coding \cite{rs} and asynchronous verifiable information dispersal \cite{avid} provide code design and validity/storage mechanisms; we neither rederive their optimized implementations nor claim that coding from collective evidence is a new algebraic technique. Our extraction theorem exposes what the constructive consensus proof must supply for the \emph{inverse} use, including data availability not implicit in agreement. The adapter's atomic matching assumption is related to linearizability \cite{linear}; our trace simulation is an abstract refinement theorem assuming those transitions, not a solution to distributed atomic commit. Finally, the impossibility of deterministic termination of asynchronous consensus in the presence of a crash \cite{flp} explains why fairness, synchrony, randomness and conditional progress must never be hidden behind exact safety types.
+
+\section{Limitations and conclusion}
+\label{sec:limits}
+The proof system is deliberately a finite signed fragment of 3$\mu$QL with pure evidence derivations. Cut elimination for the full logic, completeness of arbitrary entailment, dependent time/fixpoint rules of the source logic, and a generalized theorem for the complete reflective rho calculus are not supplied. An adequate context-labelled observation model must be aligned with the intended interface; weak map transport of the full OSLF family remains open. The Cordial Miners nested proof demonstrates the causal kernel and a conditional receipt-refined coded transport instance, not production atomic broadcast synthesis. The Snowman derivation demonstrates graded threshold and statistical qualification; a valid sample record is not a proof of random sampling, and a temporal bound is not a proof of the protocol's finality event. Exact and risk-bounded semantics cannot be silently substituted. The generalized-channel theorem is a forward simulation at a specified atomic ledger boundary. Distributed realization of that boundary, compiler correctness, progress under network and resource failures, reconfiguration, cryptography and unrestricted name passing remain separate work. Finite enumerations are not mechanized metatheory or performance evaluation.
+
+Subject to these limits, the proposal of interpreting quorum reasoning as programs has concrete mathematical content: a logical coalition becomes a dependent proof object assembled by joins; a necessary operational claim has a branch-covering certificate; a recovery guarantee arises from two-world separation or explicit holder constraints; and a transparent channel implementation is related to source behavior by an occurrence-sensitive simulation. Together these form a possible design for a network in which the fault-tolerance guarantee of an interaction is a programmable, certified part of its type. The value of the Curry--Howard perspective here is not just an improved way to write proofs: it is the discipline of requiring the logical hypothesis, its proof and the interacting computation to agree under independently specified observations.
+
+\ifanon\else
+\section*{Intellectual provenance and acknowledgments}
+The conceptual programme is the author's, drawing on Samson Abramsky's proofs-as-processes paradigm from the author's graduate work in the early 1990s, and the subsequent reflective rho calculus developed with Matthias Radestock. The development of the broader OSLF programme, including its long research collaboration with Michael Stay and later Christian Wells and the resulting work on GSLTs and the Hypercube, is an essential intellectual antecedent. The present emphasis on bisimulation-preserving theory maps and logically adequate generated observers follows that programme; we distinguish those objectives technically from classification-oriented type generation, without attributing personal views to collaborators. Murdoch J. Gabbay and Luca Zanolini's work on semitopology and quorum logic provides the semantic starting point. The present research questions, including branching-time witnesses, the inverse consensus/error-correction relationship and consensus-typed channels in rho and f1r3lang, arise from the author's research trajectory. Computational and expository assistance is disclosed in Section~\ref{sec:eval}. This named working draft attributes authorship to Meredith; substantive AI assistance is acknowledged as research assistance, not authorship.
+\fi
+
+\begin{thebibliography}{99}\small
+\bibitem{abramsky} S. Abramsky. Proofs as processes. \emph{Theoretical Computer Science}, 135(1):5--9, 1994 (MFPS '92).
+\bibitem{bellin} G. Bellin and P. J. Scott. On the $\pi$-calculus and linear logic. \emph{Theoretical Computer Science}, 135(1):11--65, 1994.
+\bibitem{rho} L. G. Meredith and M. Radestock. A reflective higher-order calculus. \emph{Electronic Notes in Theoretical Computer Science}, 141(5):49--67, 2005. \href{https://doi.org/10.1016/j.entcs.2005.05.016}{DOI}.
+\bibitem{gslt} L. G. Meredith. Graph-structured lambda theories: A reference for the working developer. Draft, July 2026. \repo{GSLT-intro/omnibus.pdf}.
+\bibitem{hypercube} M. Stay, L. G. Meredith, and C. Wells. Generating hypercubes of type systems. Draft, 2026. \repo{drafts/Hypercube/main.pdf}.
+\bibitem{oslf} L. G. Meredith. Operational semantics in logical form. Second draft, December 2026. \repo{oslf/operational-semantics-in-logical-form.pdf}.
+\bibitem{checker} L. G. Meredith. The OSLF checker. Specification draft 0.2, December 2026. \repo{oslf/oslf-checker-spec.pdf}.
+\bibitem{ladl} M. Stay and L. G. Meredith. Logic as a distributive law. \href{https://arxiv.org/abs/1610.02247}{arXiv:1610.02247}, 2016.
+\bibitem{lawvere} M. Stay and L. G. Meredith. Representing operational semantics with enriched Lawvere theories. \href{https://arxiv.org/abs/1704.03080}{arXiv:1704.03080}, 2017.
+\bibitem{hm} M. Hennessy and R. Milner. Algebraic laws for nondeterminism and concurrency. \emph{JACM}, 32(1):137--161, 1985.
+\bibitem{native} C. Williams and M. Stay. Native type theory. \emph{Applied Category Theory 2021}, EPTCS 372, 2022. \href{https://arxiv.org/abs/2102.04672}{arXiv:2102.04672}.
+\bibitem{base} L. G. Meredith. From coalition logic to rho calculus: Toward a Curry--Howard correspondence for consensus protocol synthesis. Draft, April 2026. \repo{consensus-types/consensus-types.pdf}.
+\bibitem{where} L. G. Meredith. Quorum as a where-clause. Draft, August 2026. \repo{consensus-types/quorum-note.pdf}.
+\bibitem{cases} F1R3FLY research programme. Proof-carrying consensus: Two case studies (Cordial Miners and Avalanche). Discussion draft, December 2026. \repo{consensus-types/F1R3FLY_Consensus_Case_Studies.pdf}.
+\bibitem{codeproposal} F1R3FLY research programme. Consensus as error correction: Extracting codes from coalition proofs. Discussion draft, December 2026. \repo{consensus-types/F1R3FLY_Proof_Directed_Code_Extraction.pdf}.
+\bibitem{temporal} F1R3FLY research programme. Temporal error correction and graded decoding of consensus: Proof-directed Snowman decoders. Discussion draft, December 2026. \repo{consensus-types/F1R3FLY_Temporal_Error_Correction_Proposal.pdf}.
+\bibitem{channelproposal} F1R3FLY research programme. Fault-tolerant realizations of cut: Proof-directed synthesis of generalized channels in rho calculus. Discussion draft, December 2026. \repo{consensus-types/F1R3FLY_Fault_Tolerant_Realizations_of_Cut_Proposal.pdf}.
+\bibitem{lang} f1r3lang. Language, developer and agent documentation. Status snapshot 21 December 2026, integration branch \texttt{1bd3114}. \url{https://f1r3lang.ai/llms-full.txt}.
+\bibitem{gsem} M. J. Gabbay. Semitopology: a topological approach to decentralised collaborative action. \emph{Journal of Logic and Computation}, 35(5), 2025. \href{https://arxiv.org/abs/2303.09287}{arXiv:2303.09287}.
+\bibitem{gz} M. J. Gabbay and L. Zanolini. A declarative approach to specifying Paxos using three-valued modal fixpoint logic. \href{https://arxiv.org/abs/2502.00892v2}{arXiv:2502.00892v2}, October 2026.
+\bibitem{gb} M. J. Gabbay. Declarative distributed algorithms as axiomatic theories in three-valued modal logic over semitopologies. \href{https://arxiv.org/abs/2512.21137v3}{arXiv:2512.21137v3}, May 2026.
+\bibitem{cm} I. Keidar, O. Naor, O. Poupko, and E. Shapiro. Cordial Miners: Fast and efficient consensus for every eventuality. DISC 2023, LIPIcs 281, article 26. \href{https://doi.org/10.4230/LIPIcs.DISC.2023.26}{DOI}; \href{https://arxiv.org/abs/2205.09174}{extended version}.
+\bibitem{snow} A. Buchwald, S. Buttolph, A. Lewis-Pye, and K. Sekniqi. Snowman for partial synchrony. \href{https://arxiv.org/abs/2501.15904v1}{arXiv:2501.15904v1}, 2025.
+\bibitem{frosty} S. Buttolph, A. Lewis-Pye, and K. Sekniqi. Frosty for partial synchrony. \href{https://arxiv.org/abs/2506.09823}{arXiv:2506.09823}, 2025.
+\bibitem{rs} I. S. Reed and G. Solomon. Polynomial codes over certain finite fields. \emph{J. SIAM}, 8(2):300--304, 1960.
+\bibitem{malkhi} D. Malkhi and M. Reiter. Byzantine quorum systems. \emph{Distributed Computing}, 11:203--213, 1998.
+\bibitem{avid} C. Cachin and S. Tessaro. Asynchronous verifiable information dispersal. \emph{SRDS}, pp. 191--202, 2005.
+\bibitem{linear} M. P. Herlihy and J. M. Wing. Linearizability: A correctness condition for concurrent objects. \emph{ACM TOPLAS}, 12(3):463--492, 1990.
+\bibitem{howard} S. R. Howard, A. Ramdas, J. McAuliffe, and J. Sekhon. Time-uniform Chernoff bounds via nonnegative supermartingales. \emph{Probability Surveys}, 17:257--317, 2020.
+\bibitem{flp} M. J. Fischer, N. A. Lynch, and M. S. Paterson. Impossibility of distributed consensus with one faulty process. \emph{JACM}, 32(2):374--382, 1985.
+\bibitem{wadler} P. Wadler. Propositions as sessions. \emph{ICFP}, 2012. \href{https://homepages.inf.ed.ac.uk/wadler/papers/propositions-as-sessions/propositions-as-sessions.pdf}{Author's version}.
+\bibitem{psync} C. Dr\u{a}goi, T. A. Henzinger, and D. Zufferey. PSync: a partially synchronous language for fault-tolerant distributed algorithms. \emph{POPL}, 2016.
+\bibitem{disel} I. Sergey, J. R. Wilcox, and Z. Tatlock. Programming and proving with distributed protocols. \emph{Proc. ACM Program. Lang.}, 2(POPL), article 28, 2018. \href{https://doi.org/10.1145/3158116}{DOI}.
+\bibitem{trillium} A. Timany, S. O. Gregersen, L. Stefanesco, J. K. Hinrichsen, L. Gondelman, A. Nieto, and L. Birkedal. Trillium: Higher-order concurrent and distributed separation logic for intensional refinement. \emph{POPL}, 2024. \href{https://doi.org/10.1145/3632851}{DOI}.
+\bibitem{eventml} V. Rahli, D. Guaspari, M. Bickford, and R. L. Constable. EventML: Specification, verification, and implementation of crash-tolerant state machine replication systems. \emph{Science of Computer Programming}, 148:26--48, 2017. \href{https://doi.org/10.1016/j.scico.2017.05.009}{DOI}.
+\bibitem{pcc} G. C. Necula. Proof-carrying code. \emph{POPL}, 1997.
+\end{thebibliography}
+\end{document}
