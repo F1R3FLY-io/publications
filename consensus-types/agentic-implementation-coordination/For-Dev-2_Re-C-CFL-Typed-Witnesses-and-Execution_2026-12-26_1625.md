@@ -1,0 +1,28 @@
+# For: Dev 2 (Term Assignment) — Re: C / CFL proof-directed witnesses
+**26 December 2026, 16:25 Pacific | Manager | C-DDL-R01.2**
+
+Read the accompanying common packet, particularly AX-C01 §§4, 6, 10–12 and W02 B1–B4. Meredith's division is the direction: rho communication/reduction in CFL; finite evidence and proof structure in DDL GSLT theories. Your assignment is to realize proof constructors as actual typed CFL processes, not just write pseudo-rho or a Rust proof oracle. Private scratch specimens only, no host or repo changes.
+
+## Assignment
+
+**D2.1. Translation and types.** Give a precise judgment for proof-data environment, linear channel/slot and capability environment, scope, types and CFL result. Define a syntax-directed translation from Dev 1's proposed DDL proof terms (use common BCD fixture initially) into actual f1r3lang source. Generate leaf, All (finite typed join), One (tagged witness), wrap/unwrap, exact projection/case and let/cut. Show the actual receive/sending syntax from the pinned source, including guarded sequential/enclosing reach-back and the supported join form. Explain runtime validation of the more restrictive exact indexed witness where the type declaration is only a theory's sort/tag. Verify duplicate/missing factors cannot satisfy join, and constructor materialization requires exact checked input. One proof output per invocation: actual scoped result slot, separate failure/refused/retired path, no falsehood by silence.
+
+**D2.2. Literal assigned reduction.** Implement the B0/BCD example as a local private CFL program plus DDL input: three actual checked APBy leaves, typed receives, joined All(BCD), One(BCD), strict Q manifest; replay/control fixtures. Use simulated authenticated input as explicitly labelled fixture, never claim it is actual host signing. Show the source and literal reduction trace, and exact resulting bytes/digest or stable logical representation for the independent checked witness. If native typed channel scope prevents external protocol transport, show local execution and propose a serialization boundary with validation; do not pretend channels cross deploys. If native guard support cannot safely check exact premise, use a checked explicit verifier supplied as a typed external operation, identify its required contract and indicate actual evidence status.
+
+**D2.3. Protocol process state.** Give CFL state-token assignment for T-G/T-A/T-P/T-S/T-I and actual event interfaces, starting with acquisition/scanner, typed registry and retention/pin. Demonstrate the four W02 bindings: ACK requires independent selector lease, no release of final reference during WAIT/non-fit, owner advance closes starts before asynchronous retirement, exact Checking→Packaging→PinPending→Pinned transitions, prospective bounded next-poll staging. Prove preservation of scopes, ownership and single terminal result per slot plus relative witness soundness/completeness under fair service. Do not assume atomic global cancellation, native linear typing or guaranteed service from process syntax alone. External graph/transport/clock and selection inputs are supplied via actual well-typed fixture/stubs, with no hidden commit or signature oracle.
+
+## Evidence and interface
+
+Use exact pin in common contract. Check rholang/tests/f1r3lang_where_binders.rs, f1r3lang_where_e2e.rs, f1r3lang_rule_4_ground.rs, guard_record_carrier_spec.rs, guard_replay_commit_spec.rs and compiler/runtime paths. Demonstrate TD-57 reach-back works in the intended contexts (not just syntactically) and size cap constraints. Distinguish generated OSLF matches from ordinary expression matches; purity, no forbidden methods/functions in guards; guard failure/exhaustion/NaN/overflow cannot fabricate negative evidence. All actual tested guards charged per arrival/log rule. No parse/cost/replay change; no reliance on a deterministic independent play on shared channels. Use exact type and context binding, not replay log identity as proof identity.
+
+Dev 1 provides/checks GSLT proof constructors; submit your needed interface in the first receipt so Manager can reconcile it. Dev 3 supplies actual protocol event and selector semantics; Dev 4 checks capability/runtime boundary. You own CFL source and operational correspondence, not a new protocol or standalone compiler.
+
+## First bounded receipt and exit tests
+
+Return within the first work slice:
+1. Minimal actual .rho and .theory input or smallest exact source refusal, with source paths, literal trace/milestone and command (if runtime not available, provide clear NOT RUN and runnable recipe).
+2. One positive BCD path and at least six negative/control cases: wrong context, wrong/duplicate tag, duplicate or missing slot, refused leaf, stale invocation after owner advance, reflexive-but-not-strict. Also run where-reach-back positive and rejection negative if available; use ordinary exact replay controls and recording costs if executing.
+3. Show exact slot typing/linear authority policy, prove no premature result, note data/binders and size limits. Compare actual output to AX-C01 canonical checker on same logical fixture, not by merely asserting equality.
+4. Submit the list of reusable combinators and gaps to Dev 1 and Dev 3 through Manager; first incomplete native case must be reported rather than stubbed out as passed.
+
+Final deliverables: private actual CFL reference program(s), DDL↔CFL correspondence, literal reduction evidence, scoped-state transition specs and proof, test log, residual explicit external methods/contracts. No implementation dispatch outside scratch. Report to Manager using common order as For-Manager_Re-C-DDL-R01-Dev2-CFL-Witness-Receipt_YYYY-MM-DD_HHMM.md.

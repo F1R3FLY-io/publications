@@ -1,0 +1,74 @@
+# For: Dev 1, Dev 2, Dev 3, Dev 4, Astra, Independent Reviewer — Re: Actual admission, retry and packaging R05
+
+**26 December 2026, 21:09 Pacific | Manager proposed continuation | NATIVE-PROVISION-R01 / R05 | Application only**
+
+**Dispatch status:** Prepared for Meredith's review and forwarding. Upon forwarding as the work brief, the authority and assignments below apply; no additional host/node authority is implied.
+
+## 1. Manager disposition of R04
+
+Accept as a **measured bounded native application milestone**, subject to independent review of the exact new tree: actual streaming G produces private readyB; the same live session consumes the actual token with an independently scoped grant, runs the strict C leaf and guarded product/projection path, and consumes typed All/One/Manifest to produce one checked terminal. The logical rejection/retry control preserves a job, uses a fresh physical receiver and named payer, and discharges once; the duplicate is inert. The negative missing-ready, wrong-context and named-wallet-starvation controls are meaningful and preserved.
+
+Manager imported the complete Dev4 bundle into a fresh Git repository and ran fsck; HEAD and measured trees matched, and the only final change is scenarios/native-adapter/R04.md. Verified evidence archive checksums: Dev4 334/334; Dev3 23/23; IR 225/225. Reran the supplied Dev4 raw-record audit: 18 stream sessions, 344 paired evaluations; 8 closed controls, 26 pairs; 370/370 successful own-log replay pairs, 2 actual compiler failures without replay (372 evaluate invocations). 846 COMM and 5,687 raw IO+COMM occurrences across matched evaluations. Five corrected same-session controls 5/5, 116/116 pairs. Aggregate 12,246,640 phlo is a laboratory accounting total, not a throughput or production cost result. Manager did not rerun the native interpreter.
+
+IR's earlier independent controlled experiment establishes that IR-R03-01's exact late-join stall is attributable to deployer reservation capacity at the evaluation enabling the join (1B vs 10B, named guard fixed at 1B). Accept that bounded diagnosis; preserve the original low-cap failure. Increasing a later cap need not reactivate a stalled join. IR's 129/129 raw matched pairs and 2/2 seal pairs are separate earlier evidence, not to be added to Dev4 totals as if a single run. IR and Astra receipts predate Dev4's 20:59 same-session result: independent review of the newer measured tree remains necessary.
+
+Both full unchanged 67/37 inputs stop at s020 before native evaluation. The five handoff controls use separately named laboratory grant-only operations after the shared prefix; they DO NOT implement the official acquisition-refusal schedule. No claim of a protocol decision, full proof-system adequacy, cryptographic authority, recurring selection, distributed liveness, Gate 1 closure or Gate 2 closure.
+
+## 2. Exact intake and permissions
+
+All new implementation belongs to F1R3FLY-io/p3r1meter. Treat this as an application running on F1R3Node-Rust, not a change to the node.
+
+| Role | Exact commit | Tree |
+|---|---|---|
+| Dev4 R04 measured app | 3325af3bd76d04df4c1cbd0458eedeed1e624ace | 1cdfb17c45a913e2e88e2e2abf303dfa1489561d |
+| Dev4 R04 HEAD / next assembly base | e845057057b16f5ab8d1b285579098690dd5f4dd | dfee804b630b94fe285fdc4cb9fc89cb0070edda |
+| Dev1 strict fixed projection (already in assembly history) | 00b03d28bdf8abc384348f4dc460871ff80c92a1 | 0bd3cf6162f1c6874912c3efb1ee1c6cc767e064 |
+| Dev2 newer R04 source candidate | d934d3d9597309efefe419830d59a934ab5945b6 | 6c996a0a624ee6c108621dea56bebc0f91916881 |
+| Dev3 newer R04 source candidate | be5f8f4e8e0827005221b64955aef8b30877524a | fa94883eee646499f93c62383e6b79a8da1f231f |
+| IR R04 test-only successor | d2f37b1ba371c78af7b8f811a36be4dee407303e | 226cdf7cc350133b0e5092e4a74db9a35e046338 |
+
+Dev4 exact HEAD complete-history bundle SHA-256 46b970aa9671f898a4749b63249bdde98d1fadb6d65479f131af2aecf0e6aa50. Evidence ZIP 80b50a25310793fe11e14d982e2c17be8aa4e65f817a249c32c40a5f0305382b. These were supplied to Manager and verified. Other new commit identities above are reported by owners; no Manager claim of independent object intake for Dev2/Dev3/IR successors. Verify their refs, prerequisites, tree and bundle hash before use.
+
+- Dev2 transfer: [For-Dev-4_Re-NATIVE-ASSEMBLY-R04-Dev2-Streaming-ReadyB-and-Retry_2026-12-26_2100.bundle](https://chatgpt.com/library?file_id=libfile_fde3_f-d9d3c79c8d608191ad84c89aace8af96_e88a6085bf788191a636149e5f1d09fc&account_id=personal); SHA-256 c6482e2a164b2c7c76b078a4cbeda1d511bb03617e4f59823da81384f5bd911f; incremental prerequisite a542794677169a1ed1576bf36f2aaa96de5d57dc.
+- Dev3 transfer: [For-Dev-4_Re-NATIVE-ASSEMBLY-R04-Dev3-Funded-Streaming-and-ReadyB-Audit_2026-12-26_2054.bundle](https://chatgpt.com/library?file_id=libfile_fde3_f-bade21c955fc8191a38f3fd8aeaa3c48_e88a6085bf788191a636149e5f1d09fc&account_id=personal); SHA-256 a2256f6b747ac9bf588aabfda3331e7206cc605dc85a96d1b481fa4489d22427. IR evidence ZIP 5f568d93e0ce598d42cc9b383e35ee31a5eb48aa52d5daf08674385092b9dbe1 contains IR's test-only bundle.
+
+Node pin remains 946db6b7bd119a928300b1bce529093d4afa5234 / 5450d0e17e7c39b7d4aa02cec7eb6af813eaab11; lock SHA-256 805ff5ed333f3b6f1c4a4d09c7dcff023cc78dd5cc7c74adbe982dedc26b0de5; stable Rust 1.97.0. Reuse exact funded cached build and independently pinned theory/table. No second full Cargo build unless demonstrably necessary; record binary and source hashes. No changed node/runtime/host/accounting/consensus, Casper cut, ca-canary sync, P0-B, T21/T22/T24. Frozen f8a9d244 comparison and original schedules immutable.
+
+Meredith's existing branch authorization applies: each agent may create and push their own branches in the related F1R3FLY-io repositories, within the task's authorized scope. Here use your own p3r1meter work branch under consensus-types/; Dev4 is sole assembler. Reviewers may use their own review/test branches, not modify implementation on others' branches. No PRs, force pushes, deletions, rebases of shared histories, protected integration or foreign-owner mutations. Prefer ordinary authenticated pushes of owner branches. If auth still unavailable, report exact failure and provide verified Git bundle, not another request for Meredith's already supplied pins. No assumption that the Manager's published 8306db2 review branch includes these R04 successors.
+
+## 3. Priority 1 — Dev4 + Dev2: measurable exit s020–s022
+
+Work from actual R04 measured code, not another disconnected actor sample. Dev2 owns native admission/retirement/retry source contract, Dev4 owns integration and execution. Inspect Dev2's six newer streaming grant cases and selectively integrate the missing admission logic on Dev4's exact HEAD, preserving existing successful graph/proof controls. Do not replace measured source wholesale with an unmeasured adapter or emit a simulated result.
+
+Use Dev2's explicit finite experimental admission allowance (0/1) as a **testable scoped application admission contract**, not an assertion about actual phlo, wallet availability, cryptographic authority or permanent production admission policy. The structured grant must bind run, actor, domain/theory, generation, target, prior anchor, scan, retained snapshot and logical job, with a distinct physical invocation. Service itself must consume and check the actual grant, not a driver recognizing the scripted outcome.
+
+Exit on both unchanged official shared prefixes through s022, in fresh separate sessions:
+- s020, s021: actual native acquisition admission service refuses under allowance 0 before invoking the guard, retaining exact same private logical job and snapshot; each physical attempt retires once, with actual native refusal and causally subsequent live retry capability. No unauthorized W or terminal.
+- s022: actual fit under allowance 1 services the retained job using a new physical receiver and fresh scoped seal; native proof checked and consumed; one and only one matching valid terminal, actual private proofReady and typed proofOne/proofManifest available to next owner.
+- Early-fit falsifier: the same state and earlier legal grant with allowance 1 must fit at s020 (no forced step-number refusal). Do not hard-code outcomes from the official input schedule.
+- Duplication, absent readyB, wrong context, stale/foreign/wrong grant then valid service, exhausted allowance, and wrong product seal then fresh retry. In particular, an invalid grant must not destroy the only valid ready/job/signal and strand the later legitimate grant. Dev1 identified this source risk; matching only correct grants before consuming, or safe rearm/restoration, is acceptable if actual subsequent service is measured. Genuine wrong context remains rejected, not repaired by accepting an invalid proof.
+- Distinguish three mechanisms: scoped pre-guard refusal; native guard-wallet starvation; wrong-product logical retry. Preserve separate controls, no semantic substitution. Bounds of three attempts and no fourth worker do not establish recurring service or fairness.
+
+Require exact native Produce+COMM identities for consumed grant/snapshot, retained and retired attempts, strict four-tau leaf, registry and typed joins/terminal. Bind scope and table/theory hashes independently of observed proof data. Native typed names are opaque and cannot be extruded as values under the pinned compiler; retain failed compiler experiments. Ordinary private companion descriptors may locate real native COMM occurrences, never substitute for the authority or manufacture individual opaque names. Never emit W from expected output. Raw log source-map grouping is not consensus order. Record fixed predeclared deployer and named guard capacity, before/after availability and actual charge separately; own replay must match roots, relevant observations, cost and wallet availability. Preserve low-cap negatives. A new failure pre-evaluation is not a native refusal.
+
+## 4. Dev3 — packaging and next real actor boundary (parallel, scoped)
+
+Reconcile own R04 source-only v2 adapter (be5f8f4) with Dev4's already measured funded adapter; avoid a second independent runtime implementation. Coordinate one agreed native actor/event attribution contract and deliver the **smallest application patch** for s023 pack and next pin/lease/capacity actions, directly consuming the actual private proofReady and typed proofOne/proofManifest produced by s022. Require a fresh one-shot native package token and verified scope; do not reconstruct from W or a normalized observer. No merge as a prerequisite for Dev4's s020–022 work. Provide precise action semantics for pin WAIT then fit, S offer staging including early offers, seal/votes and checked B/C/D commit journal and issue. Distinguish genuine actor transitions from reference-only expectations. Dev4 takes the package patch only after the acquisition service passes. If an exact source dependency is absent, report source-only and give the interface/patch, not fabricated runtime numbers.
+
+## 5. Dev1 — exact proof and term assignment audit
+
+Review the measured 3325af3 source and R05 patch, not the old consolidated tree. Map each C axiom/rule, external graph/authenticity/Prev/fault-bound assumption, exact fixed derivation, native guarded rule, CFL witness and linear discharge. Explain exactly what has a generic proof and what is finite-instance verification. Verify independently expected theory digest 5c59e26aaf0e307512fc8c5f950827163e3a9ab6a5a18e82903b491c4dc44702 and separate table digest 6bde446a0123039afe5b32ff9272764c0a646659c985265c820580cb11050a5c. ProductPort external reference check is not native occurrence authority. Check malformed/wrong-grant retention through subsequent correct service, no unchecked combine_one, no type cast/export workaround. Reconcile 50/50 frozen comparison (46 regenerated, four original bytes restored) with earlier 80/80 generator migration proposal, then mark actual regeneration coverage with exact manifest. No need to stall the measured admission work for this housekeeping.
+
+## 6. Independent Reviewer and Astra
+
+IR: Independently import exact e845057 / measured 3325af3; reproduce direct, rejected-product retry and duplicate, negative missing/wrong-context and named starvation from actual streaming prefix(s); inspect causal occurrence and typed authority boundary. Preserve exact low/high cap late-join discriminator as regression, no blanket progress claim and no requirement to repeat all historical controls. Independently test/adjudicate actual R05 shared prefix through s022, early-fit and invalid-then-valid grant, two refusals on same retained job, actual fresh attempt identity and one terminal. Capture actual roots, traces, replay and funding evidence, not just expected manifests or source checks.
+
+Astra: Re-review exact new same-session trace against the frozen fixed C derivation/term assignment. Identify precise residual obligations for a corrected consensus protocol: trustworthy causal graph, explicit external premises/Prev/fault bound, actual common selection/offer/seal, quorum and commit/journal/issue; independent safety and conditional liveness. Review the scoped finite admission assumption versus constructive finite-subcover network premise. Adequate lab firing reservation is not compactness. No general D/K or coalition-logic extension until the derivative proof and term are complete. Ordinary eventually synchronous Cordial Miners liveness remains a separate question. Give concise rulings on newly discharged and still-open proof obligations.
+
+## 7. Next integration exit
+
+After s022 is accepted, Dev4 + Dev3 run s023 and onward on the actual application, including pin WAIT/fit, actual selection, staged offers, seal/votes, checked journal and issuance. Run full unchanged 67-step scenario yielding legitimate decision/issue and 37-step adverse delayed scenario yielding specified no-decision. Require actual native root-continuous executions, own-log replay, event/proof/occurrence attribution, accounting and independently reviewed exact source. No Gate 1/2 closure until corresponding criteria and external assumptions are established. If blocked, preserve first exact native failure or unsupported input and report remaining NOT RUN. Avoid further independent model or mock development in lieu of the runnable application.
+
+## 8. Report
+
+One short receipt per session in original order: TRANCHE, STATUS, BRANCH, EXIT TEST, DECISIONS LOGGED, ESCALATIONS, SURPRISES, RAN, NOT RUN, ONLY READ, NEXT. Exact commits/trees, source/binary/theory/table identities, actual pass/fail vs source-only counts, checksummed raw evidence and owner publication status. Clearly mark which evidence predates the latest tree; do not count copied audits as fresh native execution. The priority is a demonstrably working protocol path, not an increase in the number of reports.

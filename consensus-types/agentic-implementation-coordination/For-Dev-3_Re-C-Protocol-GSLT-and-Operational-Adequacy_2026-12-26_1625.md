@@ -1,0 +1,26 @@
+# For: Dev 3 (Consensus) — Re: C protocol / GSLT and operational adequacy
+**26 December 2026, 16:25 Pacific | Manager | C-DDL-R01.3**
+
+Read common packet, especially AX-C01 §§5–9, 12 and W02 research receipt. Meredith accepted C as principal derivative, clarified GSLT/DDLs for non-rho logic and CFL for rho terms. The purpose is to turn that specific research theorem into a concrete executable specification with a proof, not reopen original CM v6 or design an entirely different algorithm.
+
+## Assignment
+
+**D3.1. Protocol contract and labeled transition GSLT.** Specify C's component states/events/transition rules and interfaces so Dev 1 can represent graph and manifest data, and Dev 2 can implement CFL reductions. Keep T-G/T-A/T-P/T-S/T-I separate: authored/validated/accepted graph closure, immutable finite snapshot, checked strict C acquisition, manifest pin and lease, explicit three-phase selection and receipts, checked ordered commit, canonical indexed emit. Define sorts and exact rule guards, state invariants and observation projection. Identify which rules can be checked in component DDL GSLTs and which are actual CFL operational transitions or externally provided effects. No definition of Trace that includes recurrence/agreement by fiat. Never identify selected-anchor decision with executed-state floor or actual RSpace change.
+
+**D3.2. Derivation tied to axioms.** Independently reconstruct the AX-C01 theorem from A0–A2/G0–G3/S0–S3/I0 plus exact rules, including actual witness-producing finite enumeration and cofinal graph observation; stable acquisition or actual retirement; common set, lock/receipt and actual recurrence. Audit the constructive finite fit horizon and explicit progress/event existentials; no double-negation or circular fairness ("if a proof is needed it is found"). Produce proof terms/derivation trees sufficient for Dev 1/2 to identify finite logical witnesses vs trace metaproofs. Preserve proof-of-safety and bounded-depth persistence separately from service-dependent liveness. Explain precisely which stronger network/service assumptions exclude the relevant infinite deferrals; do not equate full eventual synchrony with S or claim a general compactness theorem.
+
+**D3.3. Concrete reference trace.** Provide a small executable deterministic finite trace fixture/model privately (language appropriate to the environment, label abstraction), using BCD roots/strict later actual approvals, scoped selection receipts and checked output. Include legal interleaving, delayed/missing input and fault controls. Track all actual event identities, depths, target and prior, lease/slot scope, exact closure/manifest digest and emitted ordered source identity. Derive depth M+3 bound with independently checked new proof in a deeper context, preserve honest sharper bound. Use only finite actual input, not global H classifier in executable acquisition. The simulator may label honest/faulty for adversary/test generation, not expose it as protocol data.
+
+## Required adverse controls and interfaces
+
+- C does not imply exact strict-pack G-only recovery; preserve W02 faulty A manifest visible only through S, G-only later strict approval unavailable. Reflexive child ratification is not actual strict Q. Model V ablation only as explanatory control, R as optional not a task.
+- Raw ancestry log can include both faulty roots while satisfying honest inclusion and ancestor-before-body. Prove the joint impossibility with global raw fork freedom; selected-anchor theorem remains true. No silent application-effect filter.
+- Guarded registry retirement race, nonfit WAIT→fit retention, delayed next-poll packet and exact staging; invalid/wrong-scope/duplicate/stale ignored and not evidence. Negative test under absence of bounded aligned S: no unproved progress claim.
+- Freeze application-effect observer separately, not a new semantics. Report source/ordered log, endorsement/certificate, executed state and effect identity distinction to Dev4 through Manager. Return interface table to Dev1 (data/expected proofs) and Dev2 (events/state/typed reduction obligations).
+- Original eventually synchronous Cordial Miners paper v6 (arXiv:2205.09174v6) exact reference and prior REF/SRC-06 dispositions remain untouched; C differs. No client equivalence or new deployment claim.
+
+## First bounded receipt and exit tests
+
+Return one complete positive trace from actual finite records and one adverse trace/failure control first: exact event/guard table, minimal proof object, target/prior index, and expected/actual checked outputs. List the precise axioms used at each transition and each theorem, and any previously hidden operational assumption. Give test commands/counts and NOT RUN distinctions. Then deliver the full labeled transition specification, compositional adequacy statement (simulation relation and directions), actual derivations, controls above and unresolved obligations. In particular show how an executed CFL reduction/checked DDL witness maps to a C transition; prove under explicit hypotheses or state open correspondence gaps. Avoid another general mathematical position paper.
+
+Private draft only. Report For-Manager_Re-C-DDL-R01-Dev3-Protocol-Adequacy-Receipt_YYYY-MM-DD_HHMM.md in common order. No waiting for other sessions before submitting first trace/interface.

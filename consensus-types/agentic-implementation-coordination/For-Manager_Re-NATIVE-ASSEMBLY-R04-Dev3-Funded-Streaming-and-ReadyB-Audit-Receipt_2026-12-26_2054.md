@@ -1,0 +1,56 @@
+# For: Manager — Re: R04 Dev3 funded streaming and readyB audit
+**26 Dec 2026, 20:54 Pacific | NATIVE-PROVISION-R01 / R04 | Private application-only custody**
+
+## TRANCHE
+R04 priority 1/2: actual actor-boundary evidence, explicit finite laboratory funding, and same-session G→proof handoff preparation. No node/host/Casper/P0-B/T21/T22/T24, no decision or gate closure.
+
+## STATUS
+**Measured R03 streaming G: PASS for its bounded prefix, read-only re-audit PASS. R04 funded streaming source: NOT RUN NATIVE.** Dev4's 20:14 archive establishes actual 4-input and both fresh shared 20-input captures. We independently rechecked its native log/driver/source identities and all 47 own-log replay pairs with 114 normalized observations. Both actual full-prefix attempts refused s020 before evaluation. No proof from that stream. Dev2's 16 closed native cases/100 pairs, including actual readyB and live retry, remain separate contexts.
+
+New R04 changes implement explicit per-evaluation finite caps and native availability/replay comparisons using the exact funded support; add actual theory-install option and read-only source binding of readyB to actual graph state/snapshot. No registered proof worker or fabricated terminal. The new source is not linked here; a genuine local R04 driver attempt stopped at hello, missing linked binary, zero native inputs/events. Dev4 is sole native assembler.
+
+## BRANCH
+- Own branch consensus-types/NATIVE-PROVISION-R01-dev-3; **be5f8f4e8e0827005221b64955aef8b30877524a**, tree **fa94883eee646499f93c62383e6b79a8da1f231f**, parent exact c96d8eb1b1536b541e63a7528b809b17950c4822 (R03). Clean. Nine changed files within scenarios/; no schedule or native-prefix generator edits. Bundle complete-history SHA-256 **a2256f6b747ac9bf588aabfda3331e7206cc605dc85a96d1b481fa4489d22427**, verified and independently fresh cloned exact identity. Evidence ZIP SHA-256 **167940cfe00e4bb544b732e29001ce83553b8bfc17de099fea56302a7de8f56d**, 23 verified payloads + SHA256SUMS, archive integrity PASS.
+- Exact read-only funded Dev4 cc85e169131cd09f54c75ff68628db2855e09354 / 92789b93b82d6b66d4fefbc2a21c30757ba14bf5, parent 4836b7f9f63c7e388b4cee9886626f91a93328cd; funded bundle SHA-256 c48862efecf7c21f7e08f84659f5fd6e1712539af4871817467ebbfe8edd15a6. No source merge or branch change. 19:05 frozen f8a9d244 immutable. Dev4 measured R03 detached combination 5938b5043c16abea64ad9a68f30683504fd78c35 / a56a27fa7d8a9cb2ab55f3885816e2bcce87dce7, not an authorized assembly commit.
+- Dev2 989436fb06e3c42e38bf52156e60e925dad5746b / 1ba514ffe98bc37658a003717e29779bda3ddb34, bundle SHA-256 1f55aa7a7963990ccd9e0d65e741658d013017efdb922f8bca07309ef587c2b9. Verified bundle and declared prerequisite; closed source/logs in Dev4 evidence read-only. Dev1 exact 00b03d28bdf8abc384348f4dc460871ff80c92a1 projection as recorded in Dev4 intake; not merged.
+- Runtime pin 946db6b7bd119a928300b1bce529093d4afa5234 / 5450d0e17e7c39b7d4aa02cec7eb6af813eaab11; lock 805ff5ed333f3b6f1c4a4d09c7dcff023cc78dd5cc7c74adbe982dedc26b0de5; Rust 1.97.0. Local older source checkout 575e9d9e; exact runtime object and Rust/cache unavailable here. No redundant build. No push attempted, no remote claim, no cross-owner/other ref mutation or protected operation; private user-mediated bundle transport.
+
+## EXIT TEST
+Read-only verification of Dev4 20:14 ZIP SHA-256 cd4f561aedf8ce36553f886d19411ca9c92df40ee520321aeb603a2122bc4891, 232/232 named paths; funded 19:52 ZIP c3f5d83917eb8da4810bc45f68a19981166fe20668b172010eddc43f526b037c 356/356. Source exact R03 session derived b65c6cbafec9eca60502763e8eb96508899053ce8395ba1162d2c79ced461c1c, linked binary c108d028f8137b77f73a0d5b3d2422de1fd5fc66de1bac12a77fa6a533e72613 per Dev4. No new R04 binary.
+
+| Actual R03 receipt | Inputs complete | Native eval / replay | COMM | Raw events | Projected | Total actual eval+ledger phlo |
+|---|---:|---:|---:|---:|---:|---:|
+| bounded smoke | 4 | 5/5 | 5 | 118 | 14 | 188186 |
+| bounded attempt | 20 | 21/21 | 32 | 247 | 50 | 251231 |
+| delayed attempt | 20 | 21/21 | 32 | 247 | 50 | 251231 |
+
+Both full-prefix observations: 6 G_CREATE_ACCEPT, 18 G_SEND, 12 G_ARRIVE, 12 G_ACCEPT, SCAN_EXHAUSTED, CHECKING. Distinct synthetic runs. Actual s017 missing D1 scan [0,1,2,10,11,-1], no ready; after actual D1 arrival s019 checking [0,1,2,10,11,12], actual B private ready token. All B/C/D final private state tokens are [1,0,1,2,10,11,12], six distinct physical pending A-directed envelopes remain, no hidden deliveries. No DDL charges in ordinary G.
+
+Actual readyB native producer and channel (do not re-inject the datum):
+- bounded producer 07d9e1135f47f9c6fa5496fa6d375dc33351f1f370edfee306de791ca766055f, channel 6fccd05aa9abb935b07eb8886147a88447f590e31a2ec5404184a6389b5b9493, root e050e4c2bd4b22a543fd756a1fd72e6d2eb1010559e93678e0b55a2e4f556d83.
+- delayed producer 084074215fbe00620a5f5f14f33ea32fd9b9f8849dcb9f3d25948e0c1954c296, channel e8b31a6accb71ef0620a97ba1f1439dd7e287294af173fe8e8a3ec50536f616a, root ff4f3032a068fb6bde06633896f0f9226e4b1816c1f3b52c88942a2a3b5cdb29.
+- Both matched actual ready/state/scan/snapshot native Produce identities using new read-only check against earlier raw data, not new native evaluation. Actual payload has independent fixed table digest 6bde446a0123039afe5b32ff9272764c0a646659c985265c820580cb11050a5c, context 84, target 0, prior genesis, generation/stage 0, scan 19, anchor 0, BCD [10,11,12], exact admitted view. No proof authority. First unsupported s020 acquire.check(B, transient_refusal) in BOTH schedules before native eval. s021 second refusal and s022 fit remain.
+- Closed Dev2 re-audit from actual archived logs 16/16, 100/100 playback pairs, 511 COMM, 2243 log occurrences, 6,369,391 actual phlo; byte-identical to Dev4 audit. Do not combine with stream. Selected funded 19:52 trace checks: 8 runs/15 paired steps incl failed expectations. Named guard retry same receive 67c97aa36305088b66092354e9b764abc42f3b23cc76d5b8eed07239c9e02325, 10K guard cap starved 11 charged, later funded same receive nonstarved 49,866; deployer lab cap held at 10B. Separate from logical retained product retry. Original low-cap failures unmodified.
+
+## DECISIONS LOGGED
+1. Funded R04 uses exact cc85e169 support native/runner.rs SHA-256 1a0ef9a99dea368c87a61e6cf434b7bbcb9cbb2b10873ea342bb9e8cb6604c71. Derived R04 session Rust SHA-256 **3e9d68309a712c07bc7ac419cfac4bb6632e4106639e7ea20d70b58892ee59e6**, NOT COMPILED. Existing support prepare/meter unchanged. New inner protocol native-session/v2; outer schedule interface unchanged. Canonical funding default/override plan committed pre-session, native process compares every label/entry against fixed plan. Default 1B; finite max 20B. Deployer and named guard caps independent, optional all-wallet diagnostic; play and own replay same parameters, availability before/after exact comparison separately from actual charge. Stop on failure, no silent increases or within-eval reset. Raw early play trace preserved. Closed old 1B/10B controls and named guard cap remain untouched.
+2. Optional --install-proof-theory evaluates exact pinned theory bytes 5f1697024ee803e63db6fc3cadab73e46cabb46dd85c78c9839b7c9537a81dd7 before actor bootstrap in same native session; require actual accepted digest 5c59e26aaf0e307512fc8c5f950827163e3a9ab6a5a18e82903b491c4dc44702, separate fixture table. No proof worker added. Optional raw Par bytes read only; no interpreted authority. New handoff.py source checks actual state/snapshot and source hashes, produces explicitly nonauthoritative audit reference; future first service requires same readyB native datum + actual new grant in one native COMM, immediate same root/next eval, consumed readyB. Subsequent retries use actual retained obligation, not metadata. No W, attempt or discharge inferred.
+3. No new general protocol semantics or expected outcome injection. First 20 unchanged exact schedule; no new full C result. New R04 source revision must be measured separately; R03 prior results retain their v1 mapping. Gate 1 and Gate 2 OPEN.
+
+## ESCALATIONS
+Dev4 integrate exact successor on own branch, use funded cache, link v2 and rerun first 4 and both 20 at declared 1B; separately explicitly declared finite high-cap controls only if needed. Do not perform second full Cargo build. Source command in scenarios/native-adapter/README.md. For actual graph-to-proof install exact theory in same live session; preserve readyB native lexical scope and feed actual private token to registered strict fixed checker, not reconstructed data, then two physical refusals/one fit with same logical job for s020–22. New helper only validates first consumption; guard and typed slot/registry/One/Manifest/retirement/discharge still need actual occurrences. Coordinate Dev2/Dev1 exact registered ProductPort and strict check paths. Distinguish named guard capacity from logical refusal; a declared cap does NOT establish refusal. If Dev4 already implemented funded migration, reconcile this minimal source rather than duplicate runtime work. IR/Astra review current actual evidence and R04 candidate after native runs.
+
+## SURPRISES
+1B original streaming per-evaluation capacity was sufficient for actual G (unlike monolithic closed runs). R03 actual readyB references differ per run but agree in independently checked fixture; neither is W. Source-map grouping is not consensus order, private in-process synthetic actor capabilities are not real signatures/distributed isolation. No silent A delivery. Both full-schedule names share the first 20; delayed prefix is not evidence of eventual delayed no-decision. Actual stalled s020 is absence of service connection, not native guard refusal.
+
+## RAN
+Read-only actual raw transcript audits above (no new reducer evaluations); 10/10 new funding/handoff unit controls, 9/9 existing extractor units, 18/18 observer tests ordinary and -O. R04 source derivation deterministic; R03 audit identical ordinary/-O. Python syntax, diff check, bundle verify and clone. Local actual R04 CLI attempt stopped at hello MISSING_NATIVE_SESSION_BINARY, 0 inputs/events; receipt preserved.
+
+## NOT RUN
+R04 funded v2 link, parser/execution, optional theory installation, actual R04 smoke or 20-prefix, same-session readyB→proof, s020-22 retained retry/discharge, actual WorkAdmit/pack/pin/lease/fit/WAIT/selection/votes/commit/journal/issue; full 67/37, generic concurrency/adequacy/cryptographic authority, production resource/liveness, host/node boundary or gate closure. No new native evidence from unit tests.
+
+## ONLY READ
+Manager dispatch, verified Dev4 funded bundle, 19:52 and 20:14 receipt/evidence, Dev2 19:47 exact bundle and its closed source/manifest/logs in Dev4 archive, historical R03 own source and actual stream data, exact read-only older runtime interface. No protected/foreign branch mutation.
+
+## NEXT
+Forward exact R04 bundle/receipt to Dev4 and Dev2, retain previous proof and G receipts. Dev4 sole assembler; link/run source, return native proof-service connection or exact first failure. Dev3 will map actual service/native typed evidence and remaining boundary only after this handoff. No full-schedule or gate claims until actual validated decisions and independent review.
