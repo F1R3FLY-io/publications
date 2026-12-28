@@ -1,0 +1,401 @@
+% Generating the consensus logic -- F1R3FLY.io research note.
+% Build twice with XeLaTeX from the directory containing assets/.
+\documentclass[11pt,a4paper]{article}
+\usepackage[table]{xcolor}
+\usepackage{needspace}
+\usepackage{fontspec,amsmath,amssymb,amsthm,mathtools,graphicx,geometry,fancyhdr,titlesec,booktabs,array,enumitem,tabularx,listings}
+\usepackage{tikz}
+\usepackage{hyperref}
+\setmainfont{SourceSans3-400.ttf}[Path=assets/,BoldFont=SourceSans3-700.ttf,ItalicFont=SourceSans3-400.ttf,ItalicFeatures={FakeSlant=0.15},BoldItalicFont=SourceSans3-700.ttf,BoldItalicFeatures={FakeSlant=0.15}]
+\newfontfamily\headingfont{LeagueSpartan-Regular.ttf}[Path=assets/,BoldFont=LeagueSpartan-Bold.ttf]
+\newfontfamily\lighthead{LeagueSpartan-Light.ttf}[Path=assets/]
+\newfontfamily\semiboldhead{LeagueSpartan-SemiBold.ttf}[Path=assets/]
+\setmonofont{DejaVu Sans Mono}[Scale=.84]
+\definecolor{sky}{HTML}{3FA9F5}
+\definecolor{yellow}{HTML}{F3D630}
+\definecolor{muted}{HTML}{C5C5C5}
+\definecolor{linegray}{HTML}{3F3F3F}
+\definecolor{panel}{HTML}{101010}
+\pagecolor{black}\color{white}
+\geometry{left=19mm,right=19mm,top=25mm,bottom=22mm,headheight=13mm,headsep=6mm,footskip=11mm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6.5pt}
+\linespread{1.13}
+\setlength{\emergencystretch}{2.5em}
+\widowpenalty=10000
+\clubpenalty=10000
+\displaywidowpenalty=10000
+\raggedbottom
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.7em,itemsep=2pt,topsep=2pt}
+\renewcommand{\arraystretch}{1.22}
+\hypersetup{colorlinks=true,linkcolor=sky,citecolor=sky,urlcolor=sky,
+  pdftitle={Generating the consensus logic},
+  pdfauthor={L. G. Meredith, F1R3FLY.io},
+  pdfsubject={OSLF, the rho calculus with joins, and the layered proof system of a certified consensus protocol}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\includegraphics[width=34mm]{assets/ff.io-logo-wide-color-transp-dark.pdf}}
+\fancyhead[R]{\headingfont\fontsize{8}{10}\selectfont\color{muted}RESEARCH NOTE\quad /\quad DEC 2026}
+\fancyfoot[L]{\headingfont\fontsize{8}{10}\selectfont\color{muted}DISCUSSION DRAFT\quad /\quad GENERATING THE CONSENSUS LOGIC}
+\fancyfoot[R]{\headingfont\fontsize{9}{11}\selectfont\color{muted}\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\titleformat{\section}{\headingfont\bfseries\fontsize{17}{21}\selectfont\color{white}}{\textcolor{sky}{\thesection}}{.6em}{}
+\titleformat{\subsection}{\semiboldhead\fontsize{13}{16}\selectfont\color{yellow}}{\thesubsection}{.5em}{}
+\titlespacing*{\section}{0pt}{18pt}{7pt}
+\titlespacing*{\subsection}{0pt}{12pt}{3pt}
+\newcommand{\brandrule}{\noindent\begin{tikzpicture}\shade[left color=yellow,right color=sky] (0,0) rectangle (\linewidth,0.65pt);\end{tikzpicture}\par}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\arrayrulecolor{linegray}
+\lstset{basicstyle=\ttfamily\small\color{white},backgroundcolor=\color{panel},frame=single,rulecolor=\color{linegray},columns=fullflexible,keepspaces=true,breaklines=true,showstringspaces=false,aboveskip=7pt,belowskip=7pt,xleftmargin=5pt,xrightmargin=5pt,framexleftmargin=3pt}
+
+% ---- theorem environments ----
+\newtheoremstyle{ff}{7pt}{5pt}{}{}{\bfseries\color{sky}}{.}{.5em}{\thmname{#1}\thmnumber{ #2}\thmnote{ {\normalfont\color{white}(#3)}}}
+\theoremstyle{ff}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}[proposition]{Definition}
+\newtheorem{observation}[proposition]{Observation}
+\newtheorem{conjecture}[proposition]{Conjecture}
+\newtheorem{remark}[proposition]{Remark}
+\newtheorem{problem}{Problem}
+\renewcommand{\qedsymbol}{\textcolor{muted}{$\square$}}
+
+% ---- notation ----
+\newcommand{\st}[1]{\leavevmode{\headingfont\fontsize{7.6}{9}\selectfont\color{yellow}\MakeUppercase{#1}}}
+\newcommand{\Q}{\mathcal Q}
+\newcommand{\Fv}{\mathbf f}\newcommand{\Bv}{\mathbf b}\newcommand{\Tv}{\mathbf t}
+\newcommand{\Kt}{\mathbb K_3}
+\newcommand{\Co}{\mathsf{Co}}
+\newcommand{\quo}[1]{\ulcorner #1\urcorner}
+\newcommand{\out}[2]{#1!(#2)}
+\newcommand{\nil}{\mathbf 0}
+\newcommand{\dia}[1]{\langle #1\rangle}
+\newcommand{\sem}[1]{[\![#1]\!]}
+\newcommand{\tr}{\mathsf{tr}}
+\newcommand{\Anc}{\mathsf{Anc}}
+\newcommand{\sz}[1]{|#1|}
+\newcommand{\rhoc}{\rho}
+\newcommand{\Lsys}{\textsf{L}}\newcommand{\Dsys}{\textsf{D}}\newcommand{\Ksys}{\textsf{K}}\newcommand{\Rsys}{\textsf{R}}
+
+\begin{document}
+\begin{titlepage}
+\thispagestyle{empty}
+\vspace*{4mm}
+\includegraphics[width=54mm]{assets/ff.io-logo-stacked-color-transp-dark.pdf}\par
+\vspace{11mm}
+{\headingfont\bfseries\fontsize{13}{16}\selectfont\color{yellow}RESEARCH NOTE\par}
+\vspace{6mm}
+{\lighthead\fontsize{38}{43}\selectfont Generating the\\consensus logic\par}
+\vspace{6mm}
+\brandrule
+\vspace{7mm}
+{\semiboldhead\fontsize{19}{25}\selectfont Operational semantics in logical form, the rho calculus with joins, and the quorum constraint\par}
+\vspace{9mm}
+{\fontsize{13}{18}\selectfont How much of the layered proof system of a certified consensus protocol is generated by a model of computation and a notion of collection, and what the remainder is.\par}
+\vfill
+{\fontsize{13}{17}\selectfont L.~G.~Meredith\par}
+\vspace{1mm}
+{\color{muted}F1R3FLY.io\par}
+\vspace{6mm}
+{\headingfont\bfseries\fontsize{11}{14}\selectfont\color{sky}DISCUSSION DRAFT\par}
+\vspace{2mm}
+{\color{muted}28 December 2026\par
+Companion to \emph{Operational Semantics in Logical Form} and to the configuration-parametric C specification\par
+Mostly sketches and conjectures; the status of every claim is marked\par}
+\end{titlepage}
+\setcounter{page}{2}
+
+\section*{Abstract}
+The certified-consensus work now has a proof system for a derivative of Cordial Miners that is stratified into four calculi: a constructive base logic \Lsys, a ground calculus \Dsys\ of evidence about the block graph, a signed three-valued spatial calculus \Ksys\ over a frame of quorums, and a typed process calculus \Rsys\ that supplies the terms \cite{CN}. The report of 27 December 2026 generalizes it from four validators to any fixed population. The position of \emph{Operational Semantics in Logical Form} \cite{OSLF} is that a logic should not be designed. It should be generated from a model of computation and a notion of collection. This note asks whether the stratified system is generated in that sense when the model of computation is the rho calculus with joins.
+
+The answer is: not by the construction of \cite{OSLF} as written, and very nearly by three elaborations of it, two of which that note already lists as open problems. The spatial calculus \Ksys\ is the valued semantics over the three-element chain, with its signed judgments as thresholds, and the coalition modality is a finite formula of the structural logic of outputs whose realizer is a join. The dependent products are derivative, as they are in the Hypercube \cite{Hypercube}. The ground calculus \Dsys\ is the structural logic of quotation with guarded recursion, and on finite terms its fixed points are unique, so its inductive types and their negations cost nothing. The quorum arithmetic turns out to be the computation of two types on the frame, one for overlap and one for availability. What is not generated is behavioural: unbounded eventuality, and the hypotheses on the environment, whose position in the theorem is nevertheless that of a rely type. Read as a case study, the result lists what must be added to the ingredients that generate a logic in order to generate a logic for reasoning about agreement among agents.
+
+\textbf{Keywords:} OSLF; rho calculus; joins; reflection; coalition logic; semitopology; three-valued logic; guarded recursion; Curry--Howard; quorum systems.
+
+\subsection*{The claims in brief}
+\begin{itemize}
+\item \textbf{\Ksys\ is generated.} Its valuation is the valued semantics of \cite[Problem~5]{OSLF} at the semiring $\Kt$; its signs are thresholds (\S\ref{sec:K}).
+\item \textbf{A coalition is a formula about outputs, and a join realizes it.} No binder is needed to state it (\S\ref{sec:coalition}).
+\item \textbf{$\Pi$ is derivative.} Products over members are finite conjunctions. The one genuine product is the rely quantifier in the type of the realizer (\S\ref{sec:pi}).
+\item \textbf{The quorum constraint is a type on the frame.} $2q>n+f$ and $q\le n-f-u$ are exactly the conditions under which the threshold frame inhabits it (\S\ref{sec:quorum}).
+\item \textbf{\Dsys\ is reflection.} A parent reference is a quoted body. Ancestry is a guarded recursive formula, and guarded formulae have unique fixed points on finite terms (\S\ref{sec:D}).
+\item \textbf{The remainder is behavioural.} Liveness, and the service axioms (\S\ref{sec:gap}).
+\end{itemize}
+
+\section{The question}\label{sec:question}
+There are now two bodies of work in the publications repository that ought to be one. The first is the consensus-types programme, which began from the proposal that a proof of correctness of a consensus protocol in Gabbay's coalition logic should also be a rho process implementing it \cite{CT}. Its most developed artifact is the specification of the protocol C, a derivative of eventually synchronous Cordial Miners \cite{CM}, with an axiomatic proof system, a derivation and a term assignment. The implementation runs four validators. The report of 27 December generalizes the specification to any fixed finite population with a stated quorum and service contract \cite{CN}.
+
+The second is the OSLF programme. Its claim is that the logic appropriate to a model of computation is determined by that model together with a notion of collection for gathering witnesses, and that one should be able to compute it \cite{OSLF,Zeus}. The construction of \cite{OSLF} takes a language definition, an observation signature and a semiring, and returns a modal logic that is adequate for the bisimilarity the semiring determines.
+
+The proof system of \cite{CN} was designed, not generated. It was designed carefully, under adversarial review, and it has four layers because four different kinds of thing needed proving. That makes it a good test of the OSLF position. If the position is right then the layers should be recoverable as outputs of the construction, at stated inputs, and the parts that are not recoverable should be identifiable as something other than logic.
+
+The question is worth asking now because the consensus-types work has shown that a Curry--Howard treatment of consensus is useful in practice. It produced a specification, a derivation and a term assignment for a real protocol, and the result survived generalization from four validators to any fixed population. Once that is granted, one wants to know whether the OSLF programme covers the case. The answer of this note is that it does, and that extra structure is required. Most of the note is an account of exactly what the extra structure is.
+
+There is a second reason to care about this case in particular. Several current accounts of the origin of mind locate it in social coordination \cite{Dunbar,Tomasello}, and that is also the setting in which i have been pursuing the question \cite{Zeus}. Consensus is the most closely studied form of coordination among computational agents. If a logic is what a model of computation and a notion of collection generate, then the logics in which agents reason about agreement among themselves ought to be generated as well. It is then worth knowing what such a logic needs beyond what any generated logic needs. The consensus system is a worked example from which that difference can be read off.
+
+A first question, which prompted this note, is whether the ``graph'' part of the system is simply the collection of all possible quorums. It is not. The quorums are the frame of \Ksys. The graph part is \Dsys, which knows nothing of coalitions and supplies \Ksys\ with its atoms. The two meet in one place, the number of distinct parent authors a body must have. Because that separation is clean, each layer can be put to the construction separately. That is the plan of the note.
+
+Results are marked \st{proved} when the argument is here, \st{inherited} when it is in a cited note under that note's hypotheses, \st{reading} when it is a correspondence stated without proof, and \st{conjecture} otherwise. Nothing here has been checked by the authors of \cite{CN}, and the correspondences have not been mechanized.
+
+\section{What is to be generated}\label{sec:target}
+\subsection{The four layers}
+i recall only what is needed; \cite[\S1--\S4]{CN} is the authority.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}p{.15\textwidth} p{.27\textwidth} Y@{}}\toprule
+Layer & Judgment & What it proves\\\midrule
+Base \Lsys & $\mathcal A;\Gamma\vdash u:P$ & Constructive first-order propositions about finite data and about traces, with induction, under an explicit basis $\mathcal A$ of nonlogical axioms.\\
+Ground \Dsys & $D;\Gamma\vdash d:T$ & Finite evidence about a view $D$ of the block graph: paths, exact closure, validity, approval.\\
+Spatial \Ksys & $h;\Gamma\vdash d:W_i(s_k A)$ & A signed truth witness for a three-valued spatial formula at one index.\\
+Process \Rsys & $\Gamma;\Delta\vdash P:\mathsf{Proc}$ & A typed rho-style process using linear capabilities. The term assignment.\\
+\bottomrule\end{tabularx}\end{center}
+
+\textbf{The frame.} A configuration fixes identities $I$ with $|I|=n$, a Byzantine bound $f$, a bound $u$ on additional unserved nonfaulty members and a quorum size $q$, with $2q>n+f$ and $q\le n-f-u$. The opens are $\Q=\{O\subseteq I:|O|\ge q\}$; adding $\emptyset$ gives a union-closed semitopology \cite{GL}. The object logic is a finite indexed fragment in the style of Gabbay and Zanolini \cite{GZ}; it is not their full logic, which has fixed points.
+
+\textbf{The spatial calculus.} Values are ordered $\Fv<\Bv<\Tv$. An index is $i=(h,p,O)$ with $p\in I$ and $O\in\Q$. The grammar is
+\[
+A::=\Fv\mid\Bv\mid\Tv\mid P(\vec u)\mid\neg A\mid A\land A\mid A\lor A\mid\Box_m A\mid\Diamond_m A\mid\forall_o A\mid\exists_o A ,
+\]
+negation exchanges $\Fv$ and $\Tv$ and fixes $\Bv$, conjunction is $\min$, disjunction is $\max$, and
+\begin{align*}
+ v_{h,p,O}(\Box_m A)&=\min_{j\in O}v_{h,j,O}(A),& v_{h,p,O}(\Diamond_m A)&=\max_{j\in O}v_{h,j,O}(A),\\
+ v_{h,p,O}(\forall_o A)&=\min_{J\in\Q}v_{h,p,J}(A),& v_{h,p,O}(\exists_o A)&=\max_{J\in\Q}v_{h,p,J}(A).
+\end{align*}
+The coalition modality is the abbreviation $\Co A:=\exists_o\Box_m A$. A signed judgment $W_i(+_kA)$, for $k\in\{\Bv,\Tv\}$, is a witness that $v_i(A)\ge k$, and $W_i(-_kA)$ a witness that $v_i(A)<k$. Witnesses are finite dependent products ($\mathsf{All}$) and tagged sums ($\mathsf{One}$), so that
+\begin{equation}\label{eq:co}
+ W_i(+_\Tv\Co A)\;\cong\;\sum_{J\in\Q}\ \prod_{j\in J}W_{h,j,J}(+_\Tv A).
+\end{equation}
+
+\textbf{The ground calculus.} A body has an author, a payload, a finite list of parent identifiers and a derived depth. \Dsys\ has inductive evidence types for ancestry ($\mathsf{In}$), exact causal closure ($\mathsf{Closure}$), checked absence, validity and forks, and from them the positive and negative approval types $\mathsf{AP}^{\pm}$, which are decidable duals on a complete view. Validity requires at least $q$ distinct parent authors at the preceding depth, and that all of a body's own-author ancestors be pairwise comparable. The approval atom of \Ksys\ takes its value from an $\mathsf{AP}^{\pm}$ proof, so it is $\Tv$ or $\Fv$, never assumed.
+
+\subsection{The generator}
+The construction of \cite{OSLF} has inputs a language definition $\mathcal G$, an observation signature $\mathit{Ob}$ and a positive semiring $S$. It forms the observer extension of $\mathcal G$, derives a context-labelled transition system $\delta$ weighted in $S$, and emits the logic
+\[
+\varphi::=\top\mid\neg\varphi\mid\varphi\wedge\psi\mid\dia{c}\varphi\mid\dia{c}_r\varphi\qquad(c\ \text{a label},\ r\in S),
+\]
+with two-valued satisfaction: $t\models\dia{c}_r\varphi$ iff $r\sqsubseteq\delta(t)(c)(\sem\varphi)$. A spatial connective for a constructor $C$ is the abbreviation $C(\vec\varphi):=\dia{\mathsf{ask}_C}\bigwedge_i\dia{\mathsf{get}_{C,i}}\varphi_i$. The adequacy theorem is that logical equivalence is $S$-bisimilarity.
+
+Four things the construction does not have are relevant below, and \cite{OSLF} says so in each case: it has no dependent sums or products, having left the topos of Native Type Theory \cite{NT} for a coalgebra in sets; it has no fixed points; its structural observation is restricted to first-order constructors, so a binder such as input is outside it; and it leaves open the \emph{valued} semantics, in which a formula denotes a weight and the operations of $S$ are the connectives \cite[Problem~5]{OSLF}.
+
+\section{The spatial calculus is a valued semantics}\label{sec:K}
+\begin{definition}[The chain]
+$\Kt$ is the set $\{\Fv,\Bv,\Tv\}$ with sum $\max$, product $\min$, zero $\Fv$ and unit $\Tv$, together with the involution $\neg$ that exchanges $\Fv$ and $\Tv$ and fixes $\Bv$.
+\end{definition}
+
+\begin{proposition}[$\Kt$ is an admissible collection parameter]\label{prop:k3}\st{proved}
+$\Kt$ is a commutative semiring, its natural preorder is the order $\Fv<\Bv<\Tv$, and it is positive in the sense of \cite[Def.~3]{OSLF}.
+\end{proposition}
+\begin{proof}
+A bounded distributive lattice is a semiring with join as sum and meet as product: both are commutative monoids, meet distributes over join, and the bottom annihilates. The natural preorder is $r\sqsubseteq s$ iff $\max(r,r')=s$ for some $r'$, which is $r\le s$, and that is antisymmetric.
+\end{proof}
+
+\begin{definition}[The frame system]
+Fix an admitted context $h$. The \emph{frame system} $F_h$ has states $I\times\Q$ and two labels. There is an $m$-transition $(p,O)\to(j,O)$ for each $j\in O$ and an $o$-transition $(p,O)\to(p,J)$ for each $J\in\Q$. Every transition has weight $\Tv$.
+\end{definition}
+
+\begin{observation}[\Ksys\ is the valued logic of the frame system]\label{obs:valued}\st{proved, by inspection}
+Compute $\sem{\dia{c}\varphi}(s)=\sum_{s'}\delta(s)(c)(s')\cdot\sem\varphi(s')$ in $\Kt$, as in \cite[Problem~5]{OSLF}. Then
+\[
+v(\Diamond_mA)=\sem{\dia mA},\qquad v(\exists_oA)=\sem{\dia oA},\qquad
+v(\Box_mA)=\neg\sem{\dia m\neg A},\qquad v(\forall_oA)=\neg\sem{\dia o\neg A},
+\]
+and the propositional connectives are the operations of $\Kt$.
+\end{observation}
+\begin{proof}
+The sum of $\Kt$ is $\max$ and the weight $\Tv$ is the unit of the product, so the valued diamond is the maximum over successors. The involution is an order-reversing bijection, so $\neg\max_j\neg x_j=\min_jx_j$.
+\end{proof}
+
+\begin{observation}[Signs are thresholds]\label{obs:signs}\st{inherited}
+$W_i(+_kA)$ is inhabited iff $k\sqsubseteq v_i(A)$, and $W_i(-_kA)$ is inhabited iff it is not; in both cases an inhabitant can be computed. This is the constructive finite soundness and completeness theorem of \cite[Thm.~2]{CN}, relative to complete finite atomic data.
+\end{observation}
+
+So the two readings that \cite[\S11.3]{OSLF} distinguishes are both present in \Ksys, in a fixed relation. The valuation equations are the valued reading. The signed judgments are the threshold reading, with thresholds $r\in\{\Bv,\Tv\}$ exactly as in $\dia{c}_r$. The theorem of \cite{CN} says that on a finite frame with crisp transitions a threshold judgment is derivable precisely when the valued semantics clears the threshold. That is a soundness and completeness statement for a proof system. It is not the adequacy statement that Problem~5 asks for, which relates logical equivalence to a behavioural equivalence, and it says nothing when transitions themselves are weighted.
+
+Two remarks. First, the involution is not a semiring operation. A generator that is to emit \Ksys\ must accept a semiring \emph{with involution}, and emit the dual of each modality. Second, the checker specified from \cite{OSLF} already returns a verdict in a three-element set, the third value meaning that a work budget ran out \cite[\S5.4]{Checker}. Whether that third value should be identified with $\Bv$ is open (Problem~\ref{pb:b}). In \cite{CN} missing data produces no judgment at all, not the judgment $\Bv$.
+
+\section{A coalition is a formula about outputs, and a join realizes it}\label{sec:coalition}
+Observation~\ref{obs:valued} generates \Ksys\ from the frame system. It remains to obtain the frame system from the rho calculus \cite{MR05a}. Give each participant $j\in I$ a name $z_j$, the channel on which $j$'s evidence is published, and consider a \emph{store}: a parallel composition of outputs $\out{z_j}{w}$.
+
+\begin{definition}[Translation]\label{def:tr}
+For a formula $A$ of \Ksys, $p\in I$ and $O\in\Q$, define a formula $\tr_{p,O}(A)$ of the structural logic of outputs by
+\begin{align*}
+\tr_{p,O}(P(\vec u))&=\out{z_p}{\widehat P(\vec u)}\mid\top, &
+\tr_{p,O}(\Box_mA)&=\textstyle\bigwedge_{j\in O}\tr_{j,O}(A), &
+\tr_{p,O}(\Diamond_mA)&=\textstyle\bigvee_{j\in O}\tr_{j,O}(A),\\
+&&\tr_{p,O}(\forall_oA)&=\textstyle\bigwedge_{J\in\Q}\tr_{p,J}(A), &
+\tr_{p,O}(\exists_oA)&=\textstyle\bigvee_{J\in\Q}\tr_{p,J}(A),
+\end{align*}
+homomorphically on constants and propositional connectives, where $\widehat P(\vec u)$ is the formula of \S\ref{sec:D} that a message must satisfy to be evidence for the atom.
+\end{definition}
+
+The modal operators have become finite conjunctions and disjunctions, and an atom has become the spatial formula ``somewhere in the store there is an output on $z_p$ of a message satisfying $\widehat P$''. In particular
+\begin{equation}\label{eq:cotr}
+\tr_{p,O}(\Co A)\;=\;\bigvee_{J\in\Q}\ \bigwedge_{j\in J}\tr_{j,J}(A),
+\end{equation}
+which has the shape of \eqref{eq:co}.
+
+\begin{proposition}[The frame system is the structure of the store]\label{prop:tr}\st{reading}
+For two-valued atoms, $v_{h,p,O}(A)=\Tv$ iff the store determined by $h$ satisfies $\tr_{p,O}(A)$. With atoms valued in $\Kt$ the same holds for the valued semantics of the structural connectives.
+\end{proposition}
+
+i have not written out the proof. It is an induction on $A$ whose only content is at the atoms, where it needs the store to hold exactly the evidence that the view $D$ of $h$ determines. What matters is its form. The translation uses outputs, parallel composition, $\top$ and the finite propositional connectives. All of these lie in the first-order observation signature $\{\nil,\mid,\out{}{},\quo{\ },*\}$ of \cite[Example~29]{OSLF}. No binder is observed. The frame of opens enters only as the index set of a disjunction.
+
+\textbf{Where the join is.} The join is not in the formula. It is the process that tests it. In the term assignment of \cite[\S11]{CN}, a witness of $\Box_mA$ at the open $BCD$ is constructed by
+\begin{lstlisting}
+for(xB <- zB; xC <- zC; xD <- zD) {
+  propose(u,scope,combineAll(BCD,expectedGoals,[xB,xC,xD])) }
+\end{lstlisting}
+and the $\mathsf{One}$ over opens by a second receive that tags the result with $BCD$. A join on the channels of $J$, guarded by a \texttt{where} condition on each bind, fires against a store exactly when the store satisfies $\bigwedge_{j\in J}\tr_{j,J}(A)$, and the checker requirement for joins \cite[R-INT-3]{Checker} is the statement that each group's condition is decided when that group's binds are matched. This is the reading proposed at the outset of the programme, that the modality at a participant is a join \cite[\S5.2]{CT}, with one adjustment: the join is the \emph{realizer} of the coalition formula and not its meaning. The proof term $\mathsf{One}_\Q(J,\mathsf{All}_J(\vec w))$ is the record of one firing: which join, and which message was matched on each channel.
+
+This matters for the generator. If the coalition modality were primitive, stating it would require observing a binder, which is \cite[Problem~3]{OSLF}. Stated about the store, it requires nothing that is not already there. The binder is needed only to type the realizer, which is the subject of the next section.
+
+\section{Products are derivative}\label{sec:pi}
+The witnesses of \Ksys\ are dependent products and sums, and \cite{OSLF} gives up dependent types. There are two different products in play and they should be kept apart.
+
+\textbf{Products over members and opens.} Every $\mathsf{All}$ in \Ksys\ is indexed by the members of one open or by the opens of the frame. Both are finite, and Definition~\ref{def:tr} renders them as finite conjunctions. No type former is needed.
+
+\textbf{The product in the type of the realizer.} The Hypercube generates, for each rewrite and each subterm position of its left-hand side, the completing context $K_j$ and a modal type $\dia{K_j}_{\vec x::\vec A}B$: for all instances of the rely parameters inhabiting $\vec A$, placing the term in $K_j[\vec x\,]$ steps to an inhabitant of $B$ \cite[\S5.4]{Hypercube}. This is how a $\Pi$-type arises from a context and a modality, and it is why $\Pi$ is treated as derivative and not as primitive in this programme. For the join on the channels of $J$ the completing context supplies the messages, and the type is
+\[
+\forall\,\vec w::\vec A.\ \bigl\langle\,[\,]\mid\textstyle\prod_{j\in J}\out{z_j}{w_j}\,\bigr\rangle\,B ,
+\]
+which says that the join, offered a witness of $A$ on each of its channels, steps to something satisfying $B$, here the constructed $\mathsf{All}$. The quantifier ranges over witnesses and is not finite. By \cite[Cor.~32]{OSLF} such a type is a property the generated logic respects without being a formula of it, and it becomes a formula once labels may be quantified over their parameters, which is what a \texttt{where} clause binding variables of earlier groups already writes. The corollary assumes that a label determines at most one successor. For the join that holds when each channel carries one message, which is what the unique slots of \cite[\S11]{CN} arrange.
+
+So the dependent structure that \Ksys\ needs divides into a part that is finite and a part that is one rely quantifier on one label. Neither requires going back to the topos.
+
+\section{The quorum constraint is a type on the frame}\label{sec:quorum}
+The inequalities $2q>n+f$ and $q\le n-f-u$ look like arithmetic that no logic generates. They are better understood as the values, on one family of frames, of two conditions that can be stated of any frame.
+
+\begin{definition}[Overlap and availability]
+Let $\Q$ be a finite family of nonempty subsets of $I$. Its \emph{overlap} is $\omega(\Q)=\min_{J,K\in\Q}|J\cap K|$. Say that $\Q$ has \emph{$f$-overlap} when $\omega(\Q)\ge f+1$, and is \emph{$(f,u)$-available} when for all disjoint $F,U\subseteq I$ with $|F|\le f$ and $|U|\le u$ some $J\in\Q$ is disjoint from $F\cup U$.
+\end{definition}
+
+\begin{proposition}[The contract of \cite{CN} computes two types]\label{prop:quorum}\st{proved}
+Let $1\le q\le n$ and $\Q=\{O\subseteq I:|O|\ge q\}$. Then $\omega(\Q)=\max(0,2q-n)$. Consequently $\Q$ has $f$-overlap iff $2q>n+f$, and $\Q$ is $(f,u)$-available iff $q\le n-f-u$.
+\end{proposition}
+\begin{proof}
+For $|J|,|K|\ge q$ we have $|J\cap K|\ge|J|+|K|-n\ge 2q-n$, and two $q$-sets chosen to cover $I$ as far as possible meet in exactly $\max(0,2q-n)$ elements. Since $f\ge0$, the condition $\max(0,2q-n)\ge f+1$ is $2q-n\ge f+1$. For availability, the complement of $F\cup U$ has at least $n-f-u$ elements and contains an open iff it has at least $q$; taking $|F|=f$ and $|U|=u$ shows the bound is necessary.
+\end{proof}
+
+Three things follow.
+
+\textbf{The constraint is statable without knowing who is faulty.} $f$-overlap mentions only the frame and a number. It implies that any two opens share a nonfaulty member whichever $f$ members are faulty, which is the first clause of \cite[Lemma~1]{CN}. The fault set is a parameter of the metaproof there and is never an input to executable selection; the type respects that.
+
+\textbf{It is a counted spatial property.} In terms of \S\ref{sec:coalition}, $f$-overlap says that any two of the conjunctions $\bigwedge_{j\in J}$ and $\bigwedge_{j\in K}$ in \eqref{eq:cotr} have at least $f+1$ channel names in common. That is a statement about the names occurring in a family of formulae, with a count, and it is of the kind the collection $S=\mathbb N$ exists to express. In \cite{CN} the frame is part of the configuration, which is data, so the type is a decidable predicate on configurations. It is not a rule of inference, and that is the refinement to the OSLF position: \emph{the logic generates the coalition modality at any frame, and soundness of a protocol that uses it is conditional on the frame inhabiting a type}. The threshold arithmetic is one constructor of inhabitants. Heterogeneous and weighted quorum systems are others, and \cite{CN} asks of any ``frame adapter'' exactly that it supply the analogous intersection and service guarantees.
+
+\textbf{Agreement factors through it.} The fork-freedom theorem of \cite[Thm.~9]{CN} is proved by taking two positive manifests with tags $J$ and $K$, choosing a nonfaulty $j\in J\cap K$, and using the comparability of $j$'s own bodies to compare the two anchors. In the present terms: \Ksys, through the overlap type, supplies a shared name, and \Dsys, through own-author comparability, supplies agreement at that name. \st{reading} This is the computational content that \cite[\S5.3]{CT} assigned to the quorum intersection lemma, that any two joins share a channel carrying a well-typed message.
+
+Availability is the liveness-side companion. It is also a type on the frame, and it is what makes some coalition formula satisfiable by serviced members alone. It does not by itself give liveness, which needs the service axioms (\S\ref{sec:gap}).
+
+\section{The ground calculus is reflection}\label{sec:D}
+\Dsys\ is where the structured, protocol-specific evidence lives, and its types are inductive. \cite{OSLF} has no fixed points. The rho calculus has something better suited to the purpose, which is quotation.
+
+\subsection{Bodies as terms}
+A parent identifier refers to a body. In a reflective calculus the canonical reference to a process is its quotation. Encode a body $x$ with author $a$, payload $m$ and parents $p_1,\dots,p_k$ as the term
+\[
+\sem x\;=\;\out{z_a}{\ \sem m\mid\out{\quo{\sem{p_1}}}{\nil}\mid\cdots\mid\out{\quo{\sem{p_k}}}{\nil}\ } .
+\]
+Then the block graph is the quotation structure of the term. The whole causal past of a body is present in it, beneath quotes, and the depth of a body is the nesting depth of quotation. The remark in \cite{CN} that recursion on closures terminates because parent depths strictly decrease is the remark that terms are finite.
+
+\subsection{Guarded recursive formulae}
+\emph{L\"ob's Theorem for Adjoined Names} \cite{Lob} extends the structural logic of the rho calculus with recursive formulae $\nu X.\varphi$ in which every occurrence of $X$ lies beneath an output connective, and with formulae $\quo\varphi$ for names, as in namespace logic \cite{MR05b}. In that fragment ancestry is definable. For a formula $\psi$ let
+\[
+\Anc(\psi)\;=\;\nu X.\ \psi\ \vee\ \out{\quo\top}{\ \out{\quo X}{\nil}\mid\top\ } ,
+\]
+which holds of a body that satisfies $\psi$ or has a parent reference quoting a body that satisfies $X$. With $\chi_z$ the characteristic formula of $\sem z$, the type $\mathsf{In}_D(x,z)$ is inhabited iff $\sem x\models\Anc(\chi_z)$. \st{reading} A path proof in \Dsys\ is the sequence of positions at which the recursion is unfolded. Exact closure and validity are guarded in the same way: each recurs only through a parent reference.
+
+The formula uses $\nu$, and \Dsys's types are inductive. On finite terms this makes no difference.
+
+\begin{proposition}[Guarded formulae have unique fixed points on finite terms]\label{prop:unique}\st{proved}
+Let $\varphi(X)$ be a formula of the fragment of \cite[Def.~3.1]{Lob}, possibly extended with the De~Morgan dual of each connective, in which $X$ occurs only beneath an output connective. On the terms of the base calculus the operator $S\mapsto\sem{\varphi}_{X:=S}$ has exactly one fixed point. In particular the least and greatest fixed points coincide.
+\end{proposition}
+\begin{proof}
+Let $\sz t$ be the number of output, quotation and dereference constructors in $t$; it is invariant under structural equivalence, and the payload and the quoted subject of an output are strictly smaller than the output. Say that sets $S,S'$ of terms \emph{agree below $n$} when they contain the same terms of size less than $n$. By induction on a formula $\theta$ in which $X$ may occur: if $S,S'$ agree below $n$ then $\sem\theta_S$ and $\sem\theta_{S'}$ agree below $n$, and if every occurrence of $X$ in $\theta$ is beneath an output they agree below $n+1$. The cases for $X$, the propositional connectives, parallel composition and their duals are immediate, since none of them consults a larger term. For $\out\alpha\theta$ at a term of size at most $n$, satisfaction consults $\theta$ and the formula under $\alpha$ only at terms of size less than $n$, where the first clause applies. An inner recursive formula is treated by this proposition, inductively on the nesting of recursion. Now any two fixed points agree below $0$ vacuously, and if they agree below $n$ they agree below $n+1$. A fixed point exists because $X$ occurs positively, so the operator is monotone.
+\end{proof}
+
+This is the well-foundedness of the data doing the work that a fixed-point operator would otherwise have to do. It is consistent with the main negative result of \cite{Lob}: a guarded formula whose only inhabitant would be an infinite term has, on finite terms, the empty set as its unique fixed point. It also means that \Dsys\ needs recursive \emph{formulae} and does not need adjoined \emph{names}. The absence from the base calculus of a name that quotes a process mentioning that name is the condition that \cite{CN} calls ``no cyclic authority'', and it holds without being imposed. i have stated the proposition for the structural semantics; i have not rechecked it clause by clause against the depth-indexed satisfaction relation of \cite{Lob}.
+
+\subsection{Negation}
+\Dsys\ needs negative evidence: absence, forks, negative approval. \cite{Lob} omits negation because a depth-indexed semantics is monotone in depth and negation is not. Proposition~\ref{prop:unique} removes the obstacle in the base calculus. The fragment with duals is closed under negation by exchanging each connective with its dual and each fixed point with the other, and the fixed points are the same. So on finite bodies negative evidence is definable, and it is decidable for the same reason satisfaction is \cite[Rem.~30]{OSLF}.
+
+This identifies what the signs of \Ksys\ are. The introduction rules of \cite[\S4.2]{CN} come in pairs, an $\mathsf{All}$ and a $\mathsf{One}$ for each fold, exchanged by the sign, and negation has just the two rules that swap the sign and the threshold. That is negation normal form, kept as a typing discipline. \st{reading} The signed presentation is what a generator should emit when it is asked for a logic with duals but without a primitive negation.
+
+\subsection{Identifiers, views and what is not monotone}
+In \cite{CN} a negative proof is ``not upward monotone'' in the view, absence may be proved only against an exact closure, and a missing record yields no evidence. None of this arises in the encoding above, where a body carries its past. It arises because an implementation refers to a parent by a digest and not by a quotation. The view $D$ is the dictionary that resolves digests to bodies, and a view is complete for a body when it resolves every reference in that body's past. The axiom that ideal identity is injective on canonical bytes \cite[A1]{CN} is the assumption that a digest behaves as a quotation does. \st{reading} On this account the complete-view discipline is the price of replacing quotes by digests. An earlier formulation of mine tied the non-monotonicity in the view to the non-monotonicity in depth that excludes negation from \cite{Lob}. Written out, they are different: the second disappears on finite terms, and the first is about unresolved names.
+
+\section{What is not generated}\label{sec:gap}
+\textbf{Unbounded eventuality.} \Lsys\ states liveness with the abbreviation $\Diamond_nE:=\exists m\ge n.\ E(m)$ over trace indices, and the publication axiom G1 promises delivery in finite time that is not uniformly bounded. An eventuality is a least fixed point over behaviour with no guard, so Proposition~\ref{prop:unique} does not apply, and the least and greatest readings differ. \cite{OSLF} leaves fixed points out of the generated logic, and \cite{Lob} lists the extension of depth from nested outputs to transitions as plausible and not done; that extension would in any case reach bounded progress only. This is the real gap.
+
+\textbf{The hypotheses on the environment.} The axioms on configuration, authentication and validity (A0--A2) and on service (G0--G3, S0--S3) are not logic and nothing generates them. Their position in the theorem, however, is generated. The protocol theorem of \cite[\S12]{CN} has the form $\mathcal A_C;\varnothing\vdash_{\textsf L}\Theta_C$: for every environment satisfying the axioms, the process placed in that environment satisfies the conjunction of safety and liveness properties. That is a rely type in the sense of \S\ref{sec:pi}, whose context is the environment and whose rely parameters inhabit the axioms. \st{reading} One of the axioms may be less external than it looks. ``No attacker signs as a nonfaulty author'' says that only $j$ can output on $z_j$, which is unforgeability of a name, the subject of the last section of \cite{Lob}. i do not pursue it here.
+
+\textbf{What the elaborations still owe.} The valued semantics at $\Kt$ has a sound and complete proof system on finite frames by \cite{CN}, and no adequacy theorem. Typing the realizer needs the binding extension and labels with formula-described payloads \cite[Problems~1, 3]{OSLF}. The correspondences of \S\ref{sec:coalition} and \S\ref{sec:D} are stated and not proved.
+
+\section{Open problems}
+\begin{problem}[Adequacy at $\Kt$]
+State and prove the adequacy theorem for the valued semantics at a positive semiring with involution, beginning with $\Kt$. Determine the behavioural equivalence it characterises, and whether the proof system of \cite{CN} is its finite-frame fragment.
+\end{problem}
+\begin{problem}[The third value]\label{pb:b}
+Decide whether the value $\Bv$ of \Ksys, the budget-exhausted verdict of the checker \cite{Checker}, the blocked term that \cite[\S5.2]{CT} proposed for it, and the absence of a judgment on an incomplete view are one phenomenon or several.
+\end{problem}
+\begin{problem}[Proofs of the two correspondences]
+Prove Proposition~\ref{prop:tr}, fixing the store determined by an admitted context, and the correspondence between $\mathsf{In}_D$ and $\Anc$, and extend the latter to closure, validity and the approval types. Decide whether the strict-later condition of the approval policy \cite[\S5.1]{CN} is a formula about quotation depth.
+\end{problem}
+\begin{problem}[Frames as types]
+Characterise the frames for which the derivation of \cite{CN} goes through with $f$-overlap and $(f,u)$-availability in place of the threshold inequalities. The report's counterexamples at six and seven validators show that faulty-anchor ratification needs more than overlap; find the type it needs.
+\end{problem}
+\begin{problem}[The realizer]
+Give the join its rely type in the generated logic, which requires \cite[Problems~1, 3]{OSLF}, and derive the term assignment of \cite[\S11]{CN} for $\mathsf{All}$ and $\mathsf{One}$ from it.
+\end{problem}
+\begin{problem}[Eventuality]
+Find the behavioural recursion that the generated logic should have. The candidates are an unguarded least fixed point, with adequacy to be re-established, and a graded eventuality whose grade is the delay, which would make the service axioms quantitative.
+\end{problem}
+
+\section{Dictionary and status}\label{sec:status}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}P{.27\textwidth} Y P{.16\textwidth}@{}}\toprule
+In \cite{CN} & Generated as & Status\\\midrule
+Values $\Fv<\Bv<\Tv$, $\min$, $\max$ & The semiring $\Kt$ with involution as collection parameter & \st{proved}\\
+$\Box_m,\Diamond_m,\forall_o,\exists_o$ & Valued modalities of the frame system and their duals & \st{proved}\\
+Signed judgments $\pm_k$ & Thresholds $r\in\{\Bv,\Tv\}$; negation normal form & \st{inherited}, \st{reading}\\
+$\Co A$, frame of opens & Finite disjunction, over opens, of conjunctions of output formulae & \st{reading}\\
+$\mathsf{All}$ over members, opens & Finite conjunction & \st{proved}\\
+Join in the term assignment & Realizer of a coalition formula, with a rely type & \st{reading}\\
+$2q>n+f$ & $f$-overlap of the threshold frame & \st{proved}\\
+$q\le n-f-u$ & $(f,u)$-availability of the threshold frame & \st{proved}\\
+Parent identifier, depth & Quotation, nesting depth of quotation & \st{reading}\\
+$\mathsf{In}$, $\mathsf{Closure}$, $\mathsf{Valid}$ & Guarded recursive formulae, unique on finite terms & \st{proved} for uniqueness\\
+Absence, forks, $\mathsf{AP}^-$ & Duals in the guarded fragment & \st{proved} for closure under duals\\
+Complete-view discipline & Resolution of digests to quotes & \st{reading}\\
+Fork freedom & Overlap type, then comparability at the shared name & \st{reading}\\
+Liveness, $\Diamond_nE$ & Not generated: unguarded least fixed point over behaviour & \st{open}\\
+Axioms A, G, S & Not generated; rely type of the environment context & \st{reading}\\
+\bottomrule\end{tabularx}\end{center}
+
+\section{Conclusion}
+The question was whether the OSLF programme covers a Curry--Howard logic of consensus, now that such a logic has shown its use. It does, with extra structure. The stratified proof system was not designed with OSLF in mind, and it separates along the lines the construction would draw. Its spatial layer is the valued semantics at a three-element semiring over a frame that is the structure of a store of outputs. Its ground layer is the logic of quotation with guarded recursion, which on finite terms has unique fixed points and is closed under negation. Its products are finite conjunctions and one rely quantifier. Its quorum arithmetic is the evaluation of two types on a frame. What remains outside is eventual delivery and the assumptions about the world, and the second of these occupies the position of a type.
+
+For the OSLF position the lesson is about the quorum constraint. A generated logic can be exactly right and still say nothing about whether a protocol built on it is safe, because safety depends on which frame the logic is instantiated at. The constraint belongs in the type of the configuration. The generator should emit the modality together with the conditions on the frame under which its use is sound.
+
+For the consensus programme the lesson runs the other way. The cost that grows with the number of validators is the cost of the folds in \Ksys. The ground calculus has the same rules at every population. With four validators the implementation already exercises the general \Dsys, and what remains to be exercised is the frame.
+
+It is one case, and much of it is sketched and not proved. i think it is nevertheless a good case for the programme, for the reason given at the start. If mind arises from social coordination, then a theory in which logic is generated has to account for the logics by which agents reason about agreement among themselves. This study says what must be added to the ingredients that generate a logic in order to generate one of those. The additions are few and each can be named: a third truth value with an involution in the collection; a frame of coalitions, with the overlap and availability types it must inhabit; guarded recursion over quotation, so that evidence can refer to earlier evidence; and one rely quantifier, for the process that assembles a coalition's evidence. Unbounded eventuality and the hypotheses about the environment remain outside. That list is the content of the claim that the answer is affirmative with extra structure.
+
+\begin{thebibliography}{99}\small
+\bibitem{CN} F1R3FLY consensus types. An axiomatic proof system. C$_n$: configuration-parametric C protocol. Specification, derivation and term assignment. Report AX-CN01, 27 December 2026, F1R3FLY.io publications, \texttt{consensus-types}.
+\bibitem{OSLF} L.~G.~Meredith. Operational semantics in logical form. Working note, F1R3FLY.io publications, \texttt{oslf}, 2026.
+\bibitem{Checker} L.~G.~Meredith. The OSLF checker. Working note, F1R3FLY.io publications, \texttt{oslf}, 2026.
+\bibitem{Lob} L.~G.~Meredith. L\"ob's theorem for adjoined names. Working note, F1R3FLY.io publications, \texttt{oslf}, 2026.
+\bibitem{Hypercube} M.~Stay, L.~G.~Meredith and C.~Wells. Generating hypercubes of type systems. Draft, F1R3FLY.io publications, \texttt{drafts/Hypercube}, 2026.
+\bibitem{CT} L.~G.~Meredith. From coalition logic to rho calculus: toward a Curry--Howard correspondence for consensus protocol synthesis. Working note, F1R3FLY.io publications, \texttt{consensus-types}, April 2026.
+\bibitem{Zeus} L.~G.~Meredith. Splitting the mind of Zeus. Working note, F1R3FLY.io publications, \texttt{on-the-nature-of-logic}, 2026.
+\bibitem{NT} C.~Williams and M.~Stay. Native type theory. In \emph{Proc.\ Applied Category Theory 2021}, \emph{Electronic Proceedings in Theoretical Computer Science} 372:116--132, 2022.
+\bibitem{GL} M.~J.~Gabbay. Semitopology: a topological approach to decentralised collaborative action. \emph{Journal of Logic and Computation} 35(5), 2025. arXiv:2303.09287.
+\bibitem{GZ} M.~J.~Gabbay and L.~Zanolini. A declarative approach to specifying Paxos using three-valued modal fixpoint logic. arXiv:2502.00892.
+\bibitem{CM} I.~Keidar, O.~Naor, O.~Poupko and E.~Shapiro. Cordial Miners: fast and efficient consensus for every eventuality. In \emph{DISC 2023}.
+\bibitem{Dunbar} R.~I.~M.~Dunbar. The social brain hypothesis. \emph{Evolutionary Anthropology} 6(5):178--190, 1998.
+\bibitem{Tomasello} M.~Tomasello. \emph{A Natural History of Human Thinking}. Harvard University Press, 2014.
+\bibitem{MR05a} L.~G.~Meredith and M.~Radestock. A reflective higher-order calculus. \emph{Electronic Notes in Theoretical Computer Science} 141(5):49--67, 2005.
+\bibitem{MR05b} L.~G.~Meredith and M.~Radestock. Namespace logic: a logic for a reflective higher-order calculus. In \emph{Trustworthy Global Computing (TGC 2005)}, Lecture Notes in Computer Science 3705, pp.~353--369. Springer, 2005.
+\end{thebibliography}
+\end{document}
