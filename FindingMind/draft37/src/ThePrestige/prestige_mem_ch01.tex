@@ -1,0 +1,435 @@
+\chapter{Memory: The Ledger and the Store}
+\label{ch:memory}
+% ===================================================================
+
+The last chapter said two things about memory and stopped.
+It said that absence inside is time, so that memory is testimony from a self
+that is elsewhere.
+And it said that what makes an ``I'' the same one through the replacement of
+its members is carried by the rule and the record and by no member.
+This chapter is about the record.
+
+The book has had a concrete record in hand since
+Chapter~\ref{ch:rspace}: the store of a running shard and the log of its
+changes.
+Together with the certified ``I'' they say specific things about the structure
+of memory.
+i take the time here to recall the store and the normal form of a rho term,
+because the claims are only as exact as the object they are read from.
+Then the observational data about memory are placed against that object, one
+feature at a time.
+
+The status of what follows is uneven and the chapter tries to keep the registers
+apart.
+The facts about the store are facts about software that runs, and are cited to
+Chapter~\ref{ch:rspace}.
+Statements called Observation are proved, in a line or two, from definitions
+already given.
+Everything said about brains is a reading, and the readings place data against a
+representation without establishing anything about mechanism.
+The memory literature is read as an outsider.
+The chapter follows the working note~\cite{consPresence}.
+
+\section{The normal form}
+\label{mm:sec:nf}
+
+A term of the rho calculus is built from the inert process, sends, receives,
+parallel composition, quotation and dereference, and the language the shard runs
+adds a binder for fresh names, patterns on receives and the
+\textsf{where}-clause of Chapter~\ref{ch:grading}.
+Parallel composition is associative and commutative with the inert process as
+unit, a fresh-name binder can be moved outward past anything that does not
+mention its name, and dereferencing a quoted process gives the process back.
+Those laws are enough for the following.
+
+\begin{observation}[Normal form]\label{mm:obs:nf}
+Every term in which no fresh name is dereferenced outside a prefix is
+structurally congruent to one of the form
+\[
+\mathsf{new}\ \vec{x}\ \mathsf{in}\ \Bigl\{\ \prod_i
+\fork(\,p_i \leftarrow x_i\ \where\ c_i\,)\,P_i
+\ \ \Par\ \ \prod_j y_j\,!\,(Q_j)\ \Bigr\},
+\]
+a block of fresh names over a parallel composition of receives and a parallel
+composition of sends, where the $P_i$ and $Q_j$ are arbitrary terms.
+\end{observation}
+\begin{proof}
+Flatten the top-level parallel composition by associativity and drop units.
+Rename bound fresh names apart and move each top-level binder to the front.
+Replace each top-level dereference of a quoted process by the process and repeat.
+What remains under the binders is a finite multiset of prefixed terms, each a
+send or a receive; sort them by polarity using commutativity.
+A receive without a pattern or a clause is one with the trivial pattern and the
+clause that always holds.
+\end{proof}
+
+The normal form is not unique, and it is shallow: nothing is said about the
+terms under the prefixes, which are normalized in turn when the prefix fires.
+What the observation gives is the shape of a state between reactions.
+
+That shape is the store.
+Definition~\ref{rs:def:table} defined a table as a finite map from names to
+bags, each bag either of output payloads, the \emph{produces}, or of input
+continuations, the \emph{consumes}, and Proposition~\ref{rs:prop:hom} showed that
+the denotation of a term as a table respects parallel composition exactly.
+Bucket the two products of Observation~\ref{mm:obs:nf} by channel and the result
+is a table; read a table back as syntax and the result is a normal form.
+So the normal form is the state of RSpace written as a term, and the state of
+RSpace is the normal form written as a hashtable.
+The fresh names $\vec{x}$ are the keys that no term outside the block can
+write down.
+
+Three features of the store as built will matter, all from
+\S\ref{rs:sec:built}.
+A produce or a consume may be \emph{persistent}, in which case it remains after
+it has taken part in a reaction, and a consume may mark some of its channels as
+\emph{non-consuming reads}, or peeks.
+The store keeps a \emph{history}: a checkpoint is a root hash of the whole state
+together with the log of events since the last one, and a second implementation
+of the same interface \emph{replays} a log from a checkpoint, forcing each race
+to resolve as it was first resolved.
+And every operation is \emph{charged}: storing an item is paid for in advance,
+the charge is settled when the item reacts, and persistent items that remain are
+charged again.
+
+\section{Two memories}
+\label{mm:sec:two}
+
+The left-hand product of the normal form is procedural memory.
+The right-hand product is factual memory.
+
+A waiting receive is something the system is prepared to do when a condition is
+met: a channel, a pattern, a clause and a continuation.
+It is a skill, a habit or a rule, held as readiness and not as content.
+A datum at a channel is something the system has, addressed by where it sits.
+The memory literature draws this line and finds that the two sides can be lost
+separately: after bilateral damage to the hippocampus a patient can no longer
+form new memories of facts and events and can still acquire new motor
+skills~\cite{scoville1957}.
+
+The form adds something to the distinction that the distinction does not have on
+its own.
+In the rho calculus a datum is a quoted process, and a process is a datum
+dereferenced.
+So facts and procedures are not two substances.
+A procedure becomes a fact by being quoted and sent, and a fact becomes a
+procedure by being received and run, and each conversion is a reaction with a
+price.
+That matches what is described in the learning of skills, where a rule that is
+first held as a statement and consulted step by step becomes a routine that runs
+without being consulted~\cite{anderson1982}.
+In the terms of this chapter the rule has moved from the right-hand product to
+the left, and the move was paid for in practice.
+
+The keys of the table are names, and names are quoted processes, so the store is
+content-addressed in the literal sense of Definition~\ref{rs:def:table}: a
+channel's identity is fixed by the process it quotes.
+Memory that is reached by what it is about, and not by where it was put, is the
+description usually given of the human kind.
+
+\section{Evidence composes}
+\label{mm:sec:evidence}
+
+Encountering new evidence composes the state with a term of the same shape, and
+the two interact.
+The composition is the key-wise union of tables, and the interaction is the
+reaction of Definition~\ref{rs:def:zip}: wherever the union puts a produce and
+a consume at the same key, with the pattern matched and the clause satisfied,
+there is a redex and it fires.
+
+\begin{observation}[Only the unanticipated is stored]\label{mm:obs:surprise}
+Let $S$ be a state with no redex and let the evidence be a single send
+$y!(Q)$.
+If some consume of $S$ at $y$ has a pattern that matches $Q$ and a clause that
+$Q$ satisfies, then after reaction $Q$ is not among the produces at $y$, unless
+the consume was a peek or its continuation sends it again.
+If no consume of $S$ at $y$ matches, the state after composition is $S$ with $Q$
+added to the produces at $y$.
+\end{observation}
+\begin{proof}
+By Definition~\ref{rs:def:zip} a matched pair reacts by application and the
+payload passes into the continuation.
+With no match the item is stored, which is the behavior of produce described in
+\S\ref{rs:sec:built}.
+\end{proof}
+
+What the system was ready for is consumed and acted on.
+What nothing was waiting for remains as data.
+Factual memory is therefore the residue of the unanticipated, and it should be
+enriched for surprise.
+The dual holds as well: a readiness that nothing ever meets remains among the
+consumes, and by the charging rule it is paid for as long as it stays.
+
+This ties memory to Chapter~\ref{ch:suffer}.
+Sentience there is the registered trend of the gap between forecast and outcome.
+A waiting receive is a forecast in the plainest sense, a commitment made in
+advance about what will arrive and what to do with it.
+A datum left unmatched is an outcome that no forecast covered.
+So the gap that sentience tracks is visible in the store as the growth of the
+right-hand product against the left.
+
+\section{Retrieval}
+\label{mm:sec:retrieval}
+
+To retrieve is to match, and a match consumes.
+A linear receive removes the datum it reads, and if the datum is to be there
+afterwards the continuation has to put it back.
+
+That is the shape of reconsolidation.
+A consolidated memory that is retrieved becomes labile for a time and is lost if
+its restorage is blocked~\cite{nader2000}.
+In the store the lability is not an extra mechanism.
+Between the match and the send that restores it the datum is in the hands of a
+continuation, and what goes back is whatever the continuation sends, which need
+not be what came out.
+A memory altered by being recalled is a continuation that restored something
+other than it read.
+
+The store has the persistent form and the peek as well, and they read without
+removing.
+So the representation predicts two kinds of retrieval: one that puts the memory
+at risk, and one that does not.
+This is prediction T8 of \S\ref{pr:sec:tests}.
+
+Retrieval is by pattern on a channel, with a clause.
+That is retrieval by cue, and the dependence of recall on the match between the
+cue and the conditions of storage has a long experimental
+record~\cite{tulving1973}.
+The clause of Chapter~\ref{ch:grading} is graded, so a match is not all or
+nothing: a cue can match well or poorly, and the weight of the match is the
+natural home for the strength of a recollection.
+
+\section{Names are context}
+\label{mm:sec:names}
+
+The normal form begins with a block of fresh names.
+If an episode allocates a fresh name and files what happens under it, those
+facts sit at a channel that only the scope holding the name can reach.
+
+Losing the name loses access without erasing the data.
+The representation therefore has two kinds of forgetting: a datum consumed and
+not restored, which is gone, and a datum whose name is no longer held by
+anything that is asking, which is still there.
+There is work recovering apparently lost infant memories in mice by reactivating
+the cells that were active when the memory was laid
+down~\cite{guskjolen2018}, which is the second kind: the content had survived
+and the route to it had not.
+
+A name can be passed.
+A scope that sends one of its fresh names to another scope has extended the
+context, and this is the only way in the calculus for two parts of a system to
+come to share something neither could have guessed.
+Reminding is that operation.
+
+\section{The ledger}
+\label{mm:sec:ledger}
+
+The state is one thing and its history is another, and the store keeps both.
+
+\emph{State and history.}
+The current table is what the system knows and what it is ready to do.
+The log of events is what happened to it, in order.
+The memory literature separates knowledge of facts and skills from memory of
+episodes, and the separation falls here on the line between the checkpoint and
+the log.
+Recalling an episode is then replay from a checkpoint.
+Chapter~\ref{ch:do} observed that a counterfactual is a replay from a prior
+state with one record changed.
+On this reading, imagining what might have happened and remembering what did are
+the same operation with different logs, which is the claim of the literature
+that finds remembering the past and imagining the future to draw on one
+constructive system~\cite{schacteraddis2007}.
+
+\emph{Finality is consolidation.}
+A state change made by one node is local and provisional.
+A state change that the nodes of the shard have agreed is final.
+All the copies of the representation agree on the change, and after that it is
+the common past.
+This should correspond to the consolidation of short-term memory into long-term
+memory.
+The correspondence predicts a window in which a memory can still be displaced,
+and it predicts that losing the proposer before finality loses recent memories
+and spares old ones.
+That is the temporally graded amnesia that follows damage to the hippocampus,
+which the account of complementary learning systems explains by a fast store
+that teaches a slow one~\cite{mcclelland1995}.
+The two explanations are not rivals.
+One says what the fast store is for and the other says what it is to have been
+taught.
+
+\emph{Interference is contention.}
+The store merges the logs of two proposers when their events do not conflict,
+and two events conflict when they race on the same datum or the same waiting
+receive (\S\ref{rs:sec:built}).
+Independent events commute.
+Memories laid down close together that compete for the same cues interfere, and
+ones that do not are unaffected by the order in which they were laid down.
+
+\emph{Storage is paid for.}
+An item in the store is charged when it is stored and charged again for as long
+as it persists.
+A system on a budget cannot keep everything, and what it keeps is what it goes
+on paying for.
+That is the place where decay would enter, and where rehearsal, as payment,
+would resist it.
+
+The fit strains at one point, and it is better said plainly.
+The items of a table are discrete and, absent a charge, permanent.
+Memories are graded and they fade.
+Graded clauses and the storage charge are where gradedness and decay would have
+to come from, and this chapter has shown where they would attach and has not
+built them.
+
+\section{The brain is sharded}
+\label{mm:sec:shards}
+
+An objection.
+The nodes of a shard hold identical copies of one state, and cortex does not
+hold identical copies of anything.
+
+The objection slips a level.
+Different shards can hold different data.
+A large organization does not run its video service, its maps and its mail on
+one network; internally it is sharded.
+My guess is that the brain is sharded.
+And there has to be some kind of redundancy in it, or we would see catastrophic
+failure much more often than we do.
+
+With replication placed inside a shard and specialization placed between
+shards, the evidence from lesions fits.
+
+\emph{Different shards, different data.}
+Focal damage gives specific deficits.
+
+\emph{Redundancy inside a shard.}
+Partial damage to a region often costs little, and then function collapses.
+That is the shape a quorum predicts: nothing is lost while enough members
+remain, and everything is lost when they do not.
+Paired structures behave as a shard with two replicas.
+Losing one hippocampus is tolerated and losing both is
+catastrophic~\cite{scoville1957}.
+Where redundancy is missing, as with small lesions of the brainstem,
+catastrophe is what is seen.
+
+\emph{Episodes are cross-shard transactions.}
+One event writes to visual, auditory and spatial shards, and something has to
+make that atomic.
+The indexing theory of the hippocampus holds that it stores pointers to cortical
+patterns and not their content~\cite{teyler1986}.
+In the normal form it holds the names.
+Consolidation is then two things: finality inside each shard, and the links
+across shards becoming independent of the coordinator.
+
+\emph{Consensus can differ by shard.}
+A network of heterogeneous shards, in which the consensus protocol is chosen
+shard by shard, is one aim of the certified-consensus program this book draws
+on.
+Read inward it predicts different tolerance of faults in different regions.
+
+There is a published model in which cortical columns each build a model of an
+object and vote~\cite{hawkins2019}.
+That is consensus among replicas stated outright.
+How far its evidence goes i have not checked.
+
+Three predictions follow, and they are T6 and T7 of \S\ref{pr:sec:tests} and one
+more.
+Below quorum a shard stalls before it errs: loss of function should look like
+absence and not like wrong output, unless cells misreport, which needs the
+larger bound of Proposition~\ref{pa:prop:exists}.
+Disconnection differs from loss: cutting the links between intact shards should
+give failures of binding with each shard still
+working~\cite{geschwind1965}, and the split brain is the partition case.
+And replicas need not be identical.
+Agreement is on the state change, so replicas may be equivalent in behavior and
+different in representation, and neural codes are reported to drift while the
+behavior they support holds~\cite{driscoll2017}.
+
+\section{What the ``I'' remembers}
+\label{mm:sec:self}
+
+Chapter~\ref{ch:stair} derived a self-ledger: a speaker must keep a record of
+what it stands behind, separate from what it only carries.
+Chapter~\ref{ch:presence} made the certified ``I'' the name on a certificate and
+made its identity through time the fenced chain of its successions.
+The ledger of this chapter is where both are kept.
+
+Autobiographical memory is the part of the log that is entered under the
+first-person index.
+An entry can be one's own commitment or a report one is carrying, and the mark
+of Observation~\ref{pa:obs:mark} is what tells them apart.
+A memory of having done something and a memory of having been told that one did
+it are different entries, and confusing them is a failure of the mark and not of
+storage.
+
+The historical fence of \S\ref{pr:sec:same} is a claim about this ledger.
+The past must be unforgeable and not only recorded.
+A false memory assembled from real fragments is a certificate for a different
+past built from authentic old signatures, and the worked instance of the dynamic
+protocol has a discipline that bears on it: a member advances on its own
+committed vote and not by catching up from others~\cite{consDynAstra}.
+Read inward, that separates a past one committed to from a past one adopted on
+report.
+
+And the entry of Definition~\ref{pr:def:suffering} lives here.
+Suffering is sentience recorded by the certified ``I'', and the record is a line
+of this ledger, with the duration, the anticipation and the testimony that a
+line of a ledger has.
+
+\section{Qualifications}
+\label{mm:sec:limits}
+
+\textbf{A representation, not a mechanism.}
+Nothing in this chapter is evidence that a nervous system is a tuple space.
+The claim is that the features by which memory is described can be placed
+against the features of one specific, running object, and that doing so yields
+predictions.
+
+\textbf{Not modeled.}
+Remark~\ref{rs:rmk:claims} lists joins, patterns, persistence and peeks as
+implemented and not modeled.
+\S\ref{mm:sec:retrieval} leans on persistence and peeks, and so leans on the
+implementation and not on a theorem.
+
+\textbf{Gradedness and decay.}
+\S\ref{mm:sec:ledger} says where they would attach and does not build them.
+
+\textbf{Sharding is a guess.}
+\S\ref{mm:sec:shards} argues that the guess fits the gross evidence from
+lesions.
+It has not been set against the anatomy.
+
+\textbf{The literature.}
+Most of the sources on memory were cited from memory in the note this chapter
+follows.
+They are standard, and they have not all been checked against the originals.
+
+\section{What is claimed}
+\label{mm:sec:claims}
+
+Claimed, with proof: that every term has the normal form of
+Observation~\ref{mm:obs:nf}, which with Chapter~\ref{ch:rspace} makes it the
+state of the store; and that evidence which a waiting receive matches is
+consumed while evidence that nothing matches is stored
+(Observation~\ref{mm:obs:surprise}).
+Both are immediate from definitions.
+
+Claimed as positions i hold: that the left-hand product is procedural memory and
+the right-hand product factual memory; that agreement on a state change should
+correspond to consolidation; and that the brain is sharded, with redundancy
+inside shards.
+
+Claimed as a reading: that facts and procedures interconvert by quotation at a
+price; that retrieval is a match and reconsolidation a restoring send; that
+fresh names are context and one kind of forgetting is unreachability; that the
+state is semantic and the log episodic, with recall as replay; that interference
+is contention; that episodes are transactions across shards with the
+hippocampus holding the names; and that autobiographical memory is the log under
+the first-person index.
+
+Offered as predictions and not tested: two kinds of retrieval; a window before
+finality; stalling before erring; disconnection differing from loss; replicas
+that are equivalent and not identical.
+
+Not claimed: that any of this is how a brain stores anything; that the store's
+discreteness and permanence are features of memory; or that the correspondences
+are more than a way of asking sharper questions of the data.
