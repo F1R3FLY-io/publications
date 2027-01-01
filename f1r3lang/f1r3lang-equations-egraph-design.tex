@@ -1,0 +1,602 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!50!black]{hyperref}
+\newcommand{\cpath}[1]{\nolinkurl{#1}}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\nf}{\mathsf{nf}}
+\newcommand{\G}{\mathcal{G}}
+\newcommand{\eqE}{=_{E}}
+\renewcommand{\arraystretch}{1.18}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{Equations in f1r3lang theories\\[2pt]
+\large A design for handling a theory's equations with e-graphs on the cost-accounting line}
+\author{Design note for review, prepared for L.~G.~Meredith}
+\date{Draft 2 \quad 31 December 2026, 21:50 PST}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+A theory's equations are stored with the theory today and nothing reads
+them: \code{==} on terms, receive patterns and \code{where} conditions are all
+syntactic. This note proposes how to make them mean what the theory says.
+The proposal in seven points:
+
+\begin{enumerate}
+\item \textbf{A term is stored as the least member of its class.} When a term
+  is built, the node explores its equivalence class in an e-graph and stores
+  the least member found (smallest, ties broken by bytes). This
+  \emph{representative} is computed once, and paid for by whoever builds the
+  term.
+\item \textbf{\code{==} stays a comparison of stored bytes.} Because every
+  stored term is a representative, equality modulo the equations is the byte
+  comparison the node already makes, at the charge it already makes. It is
+  reflexive, symmetric, transitive and a congruence by construction, and it is
+  sound: it never equates two terms the theory distinguishes. Sets, maps,
+  hash-at-root and replay need no change.
+\item \textbf{The e-graph is used where bytes are not enough:} to find the
+  representative, to match a pattern with variables against a term modulo the
+  equations, and to take a step of a rewrite modulo the equations in the
+  checker.
+\item \textbf{The common axioms are not rules.} Associativity, commutativity,
+  unit and idempotence of a constructor are recognised at install and
+  discharged by a canonical ordering of arguments. This also closes the open
+  question of what happens to inherited monoid equations when a binary
+  constructor is replaced by a bag.
+\item \textbf{Every verdict and every charge is a function of the theory, the
+  term and the caps}, independent of hash order and of what else a node has
+  cached. Replay recomputes, as it does for guards today. No new entry in the
+  cost schedule is needed.
+\item \textbf{The engine is Dovetail}, the e-graph already in mettail-rust and
+  already in the node's lock file through \code{rholang-codegen}, after a
+  determinism audit (ruled 31 December 2026). No other engine is brought in.
+\item \textbf{The honest limit:} equality in an arbitrary equational theory is
+  undecidable. The design is complete for theories whose equations are
+  structural or are certified convergent at install, and is a sound
+  under-approximation for the rest. Section~\ref{sec:limits} says exactly what
+  is lost and Section~\ref{sec:rulings} lists the rulings this draft needs.
+\end{enumerate}
+
+\section{What was reviewed}\label{sec:reviewed}
+
+\begin{itemize}
+\item \textbf{The workbook} ``f1r3lang issues list rev 3'' (the uploaded copy
+  and the sheet in Drive carry the same three tabs: 52 found issues, TD-01 to
+  TD-53). Equations appear in it only through TD-09, which holds the packed
+  stored form back until this design.
+\item \textbf{f1r3node-rust.} The newest branch that carries f1r3lang is
+  \cpath{ca/f1r3lang-second-drop-throughput} at \code{60ccef7} (28 December),
+  which merges ca-canary with the second drop. Read there:
+  \cpath{f1r3lang_ddl.rs}, \cpath{f1r3lang_oslf.rs}, the hand-off note, the
+  decision records and the five design notes; and
+  \cpath{design/stored-form-ladder.md} on \cpath{f1r3lang-ca/opt-R}.
+  \code{ca-canary} (\code{b7294a2}, 29 December) and \code{ca-release} do not
+  hold the f1r3lang files yet.
+\item \textbf{mettail-rust} at \code{f1r3lang-ca/trunk} \code{e754e9a}, whose
+  code is what the node pins (\code{8617ef98}): \code{mettail-elab},
+  \code{oslf-image}, and the crates \code{dovetail} and
+  \code{dovetail-runtime} with their architecture notes.
+\item \textbf{Earlier sessions:} the manager and worker rulings of 10 to 26
+  December, and the August plan for an equational engine behind a port
+  (\code{f1r3eq}), whose conformance laws this note reuses.
+\end{itemize}
+
+Everything below about code is \emph{by reading}. Nothing was built or run
+for this note.
+
+\subsection{Where equations stand in the code}
+
+\begin{itemize}
+\item \textbf{They are parsed, elaborated and stored.} \code{mettail-elab}
+  carries an \code{Equation} with an optional typed header, freshness
+  conditions (\code{if x \# Q then}), and two sides. A theory's hash commits
+  to them: decision record T-3d-0 notes that the Monoid label changes when an
+  equation is dropped.
+\item \textbf{Nothing interprets them.} The logic image reports
+  \code{equations\_interpreted: false} and its header says every pattern is
+  matched syntactically. T-3d item~16 records that \code{==} on terms compares
+  stored forms and marks it open.
+\item \textbf{The checker already has the seam.} \code{oslf-image} asks an
+  \code{Engine} to match, substitute and compare, and answers in three values
+  (\code{Holds}, \code{DoesNotHold}, \code{Undecided} with a cause) under a
+  budget priced by the node's schedule. The node supplies its own
+  \code{NodeEngine}. An engine that matches modulo equations fits this
+  interface with one addition (Section~\ref{sec:matching}).
+\item \textbf{An e-graph is already in the house.} \code{dovetail} is an
+  e-graph with congruence closure, exact content keys, a key for
+  associative-commutative nodes, rules as data, node and iteration budgets,
+  and a report of how saturation ended. Its only workspace dependencies are
+  \code{rigail} and \code{semantic-key}. \code{dovetail-runtime} already
+  lowers each equation of a \code{language/3} theory to two directed rule
+  programs and refuses an equation whose sides are identical. The node's
+  theories elaborate to the structural profile, so that compiler is prior art
+  to align with, not something the node calls today.
+\end{itemize}
+
+\section{What the equations have to mean}
+
+A theory $T$ has sorts, constructors, equations $E$ and rewrites $R$. Write
+$t \eqE u$ for equality derivable from $E$. Five places in the node are
+affected.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l L L@{}}
+\toprule
+ & Site & Intended meaning \\
+\midrule
+S1 & \code{==} and \code{=\textbackslash=} on terms, in a body or a guard & $t \eqE u$ \\
+S2 & A set or map holding terms; hash at root; a name quoted from a process that holds a term & identity of classes, as a total function of bytes \\
+S3 & A closed template in a \code{where} condition & as S1 \\
+S4 & A pattern with variables: a receive pattern on a typed channel, a template with holes, a rule's left side in the checker & some instance of the pattern is $\eqE$ the term \\
+S5 & A step of a term, \code{<||>} and \code{<|K|>} & $R$ modulo $E$: the term, or an equal one, takes a step \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+S2 is the constraint that shapes the design. A set cannot hold an element
+whose membership is ``undecided'', and replay cannot compare roots that
+depend on a search. So class identity has to be carried by the stored bytes
+themselves. That is why the proposal computes a representative at
+construction and keeps every later comparison syntactic.
+
+\section{The proposal}
+
+\subsection{The equational image, built at install}\label{sec:image}
+
+As the parser image and the logic image are today, the \emph{equational
+image} is a pure function of the stored theory value. It is derived on
+demand and cached by theory hash on each node; it is never stored, so a
+stored theory still holds only what its author wrote, and replay derives it
+again. The image sorts each equation into one of four kinds.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l L L@{}}
+\toprule
+Kind & Recognised as & Handled by \\
+\midrule
+\textbf{Structural} & Associativity, commutativity, left and right unit,
+  idempotence of one binary constructor, up to renaming and swapping sides
+  & A canonical argument order; no rule \\
+\textbf{Directed} & One direction cannot be applied: its source is a bare
+  variable, or its target has a variable its source lacks & One rule, in the
+  applicable direction \\
+\textbf{Two-way} & Both directions applicable & Two rules \\
+\textbf{Deferred} & Mentions a binder, a substitution, a freshness condition
+  or a collection pattern & Stored, not interpreted, named in the report \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+How the theories already in the tree fall out:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l L@{}}
+\toprule
+Theory & Classification \\
+\midrule
+\code{Monoid} & All three equations structural: \code{Mult} is a sequence with unit \code{One}. \\
+\code{CommutativeMonoid} & Adds commutativity: \code{Plus} is a bag with unit \code{Zero}. \\
+\code{Group} & \code{(Mult x (Inv x)) == (One)} and \code{(Inv (Inv x)) == x} directed; \code{(Inv (Mult x y)) == (Mult (Inv y) (Inv x))} two-way. \\
+\code{Rig} & Both distributivity laws two-way, over two structural carriers. \\
+\code{RegexNullable} & Seven directed (the unit, idempotence and annihilator laws of \code{PAlt} and \code{PConcat}); the three \code{PStar} laws two-way, each closing into a finite cyclic class. \\
+\code{QuoteDropCalc} & \code{(NQuote (PDrop N)) == N} directed. \\
+\code{NewReplCalc} & Scope extrusion (freshness, binder) and replication (bag pattern) deferred. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Structural carriers.} For a constructor $f$ with structural
+axioms, a term $f(\ldots)$ is canonical when its nested $f$-arguments are
+flattened, units are dropped, and then, if $f$ is commutative, the arguments
+are sorted by their stored bytes and, if idempotent, duplicates are removed.
+No arguments leaves the unit; one leaves that argument; otherwise the
+arguments are re-nested to the right. The stored term is therefore still an
+ordinary term of the theory in today's stored form: no new node shape, and
+the parser, the printer and the checker's \code{Term} are untouched. Inside
+the e-graph the same constructor is one variadic node, matched with
+Dovetail's associative-commutative patterns.
+
+This answers the question left open in August about \code{Replacements}:
+when binary \code{Plus} is replaced by a bag-valued constructor, the
+inherited monoid equations are recognised as structural over the bag and
+are discharged by the carrier, so they are neither redundant rules nor
+ill-formed ones (ruling~R-8).
+
+\paragraph{Admission.} Install refuses a theory whose equational image
+exceeds caps on the number of rules and on total pattern nodes, by name, as
+it refuses a grammar that is not LALR(1). An equation whose two sides are
+identical is refused, as \code{dovetail-runtime} already does. The image
+carries a \emph{report} (which equations are structural, which directions
+are dropped, which are deferred) that a developer can read back, in the
+manner of the logic image's generation report.
+
+\subsection{The representative of a term}\label{sec:nf}
+
+For a closed term $t$ whose immediate subterms are already representatives,
+let $\G(t)$ be the e-graph that results from adding $t$ and saturating with
+the image's rules under the reference schedule of
+Section~\ref{sec:consensus}. The representative is
+\[
+  \nf(t) \;=\; \text{the least term of the class of } t \text{ in } \G(t),
+\]
+ordered by number of nodes and then by stored bytes. Terms are normalised
+bottom-up, so $\nf$ is defined by recursion on the term:
+$\nf(f(t_1,\ldots,t_n))$ is taken from $\G(f(\nf(t_1),\ldots,\nf(t_n)))$.
+
+\begin{itemize}
+\item \textbf{Where it runs.} At the three points a term comes into being: a
+  written term at the theory check (deploy time); a term with holes when its
+  holes are filled (run time); a reduct built by the checker.
+\item \textbf{Who pays.} Whoever builds the term, at the seal current there,
+  as for the ground-hole checks today.
+\item \textbf{Soundness.} $\nf(t) \eqE t$ always: every merge in the graph is
+  an instance of an equation or a congruence.
+\item \textbf{Example.} In \code{Monoid}, \code{((1*1)*1)} is stored as
+  \code{1}. In \code{Rig} extended with constants \code{a}, \code{b}, \code{c},
+  \code{((a*b)+(a*c))} and \code{(a*(b+c))} are both stored as
+  \code{(a*(b+c))}: factoring is reachable from the first, and the factored
+  form is smaller. In \code{RegexNullable}, a pattern
+  \code{PAlt(PFail, P)} is stored as \code{P}.
+\end{itemize}
+
+A consequence a developer will see: a term may print differently from how it
+was written. It prints as an equal term.
+
+\subsection{Equality, collections and hashing}
+
+\code{t == u} on terms is equality of stored bytes, which is what the reducer
+computes today and charges today. With representatives stored it means
+$\nf(t) = \nf(u)$. No search happens at a comparison, so a comparison is
+never undecided and a guard made of comparisons never starves for this
+reason. The existing ruling that a \code{where} condition with a closed
+template is charged at the reducer's \code{==} charge carries over: the
+template is normalised once, at compile.
+
+Set and map keys, hash at root (rung~B of the ladder) and the identity of a
+name quoted from a process that holds a term all follow the stored bytes and
+so respect the equations to the same extent \code{==} does.
+
+\paragraph{How far ``the same extent'' goes.} Byte equality implies $\eqE$,
+always. The converse holds when the theory is \emph{canonical}: every class
+has one representative. A theory whose equations are all structural is
+canonical. A theory with directed or two-way rules is canonical when its
+rules are convergent, which phase E-5 certifies at install; until a theory
+is certified, two equal terms can be stored differently
+(Section~\ref{sec:limits}).
+
+\subsection{Matching a pattern modulo the equations}\label{sec:matching}
+
+A pattern $p$ with variables is first normalised with its variables treated
+as constants (sound: the equations hold for every instance). Then $p$
+\emph{matches} a stored term $t$ when either
+
+\begin{enumerate}[label=(\alph*)]
+\item $p$ matches $t$ syntactically, as today; or
+\item some instance $p\sigma$ is a member of the class of $t$ in $\G(t)$,
+  with $\sigma$ sending variables to classes of that graph.
+\end{enumerate}
+
+Clause (a) is the fast path and costs what a match costs now. Clause (b) is
+matching as an e-graph does it. Both are sound for $\eqE$. Clause (b) is
+needed whenever a variable sits under a commutative carrier (where should
+\code{x} sort in \code{(x + b)}?) or a two-way rule.
+
+\begin{itemize}
+\item \textbf{Several matchers.} Under commutativity a pattern can match in
+  several ways: \code{(x + y)} against \code{(a + b)}. A non-binding use (a
+  \code{where} condition, an enabledness test) needs only that one exists. A
+  modal condition considers them all. A binding use takes the syntactic
+  matcher if there is one and otherwise the least, ordering substitutions by
+  the bytes of their values in variable order (ruling~R-5). A bound value is
+  the representative of the class it was bound to.
+\item \textbf{Interface.} The checker's \code{Engine::match\_term} returns
+  one substitution. The modal case needs all of them, so the trait gains a
+  method that enumerates matchers up to a step limit. This is the one change
+  to \code{oslf-image}'s interface.
+\item \textbf{Receive patterns on typed channels} are matched by RSpace's
+  matcher on reflected values and bind into the body. Moving clause (b) into
+  that path means the match on a typed channel calls the engine and the
+  substitution it returns feeds the continuation. That is the largest change
+  to the node in this design and is its own phase (E-4). Until then a receive
+  pattern matches by clause (a) on representatives, and a pattern with a
+  variable directly under a commutative carrier is refused at compile by
+  name; the developer binds the whole term and tests it in a \code{where}
+  condition.
+\end{itemize}
+
+\subsection{Steps modulo the equations}
+
+For \code{<||>} and \code{<|K|>} the checker asks which rules fire on the
+subject. With the e-graph engine, a rule's left side is matched in $\G(t)$
+by clause (b), so a rule fires when the subject \emph{or a term equal to it}
+has the rule's shape. Each reduct is normalised. Reducts are then a set of
+representatives, so derivations that reach equal reducts are one derivation.
+This is what \code{collection = Set} asks for, and it removes repeated work
+the optimization survey counted (TD-24: equal conditions decided
+$n(n+3)/2$ times, the subject rebuilt per rule attempt).
+
+\subsection{Binders, ground values and other theories}
+
+\begin{itemize}
+\item \textbf{Ground leaves.} A value of one of the 22 ground types, a
+  process, or a collection inside a term is a leaf of the e-graph, keyed by
+  its stored bytes. No equation looks inside it, in line with TD-36 to TD-40.
+\item \textbf{A term of another theory}, which enters through a hole, is a
+  leaf too: it is already a representative under its own theory. Each graph
+  belongs to one theory.
+\item \textbf{Binders.} The stored form uses de~Bruijn indices, and merging
+  the classes of two open subterms by an equation is unsound in general (the
+  stored-form note, section~6, makes this point about the ground marker). So
+  in phases E-1 to E-5 equations apply only to closed subterms, read from the
+  marker; an open subterm is a leaf. Equations that themselves mention a
+  binder, a substitution or freshness stay deferred. Phase E-6 takes them up
+  together with TD-06, choosing between Dovetail's binder-congruence handler
+  and a slotted e-graph.
+\end{itemize}
+
+\section{Consensus: determinism, caps, charging, replay}\label{sec:consensus}
+
+\paragraph{The reference schedule.} Rules are applied in declaration order,
+each direction of a two-way equation in turn. One \emph{step} is: find every
+match of one rule in the current graph, add every instance, restore
+congruence. The graph after a step is determined by the graph before it,
+because the set of matches of a rule is a property of the partition and not
+of the order in which it is enumerated. So the sequence of graphs
+$\G_0, \G_1, \ldots$ is a function of the theory and the term alone.
+Saturation ends when a full pass over the rules changes nothing, or at a cap.
+Results are read only at step boundaries. Class identifiers never leave the
+engine; only terms and bytes do.
+
+\paragraph{Graph isolation.} Every judgement is defined on a fresh graph
+built from its one subject. This matters: adding an unrelated term to a graph
+can supply the witness a proof needs and so change a verdict. Nodes may cache
+a finished graph by the subject's hash, since the graph is a function of the
+subject; they may not share a graph between subjects.
+
+\paragraph{Caps.} Two consensus constants bound one graph: a number of
+e-nodes and a number of steps, with values set from measurement as powers of
+two. When a cap is reached the graph as of the last completed step is used:
+the representative is the least member found so far. This is deterministic
+and still sound; only completeness is lost. Without a cap, normalising a
+representative returns it unchanged; at a cap that can fail, because the
+second exploration starts elsewhere. The conformance suite measures how
+often, which is one reason ruling R-6 (use the least found, or refuse to
+build the term) is a real choice.
+
+\paragraph{Charging.} No new schedule entry. A rule search is charged as
+match steps, one per pattern node visited; each instance added is charged as
+a substitution of its size; merging and restoring congruence are not charged,
+in line with the ruling that a check commits nothing and pays for the match
+and the reduct only. Extraction of a representative is charged as a
+substitution of the term extracted. A builder whose funds run out fails as
+any deploy out of phlo does. A guard's work is paid once, by its seal, by
+arrival, and a guard seal that cannot cover the work starves the receive
+under the existing option~B.
+
+\paragraph{Replay.} Verdicts and charges are functions of the theory hash,
+the subject and the caps, so replay recomputes them and compares, exactly as
+for a \code{where} guard today, and failed tests are logged as they already
+are. Nothing is added to the log.
+
+\paragraph{Protocol.} Interpreting equations changes stored bytes and
+verdicts, so it activates with a protocol version at a fresh genesis, under
+the standing rule. The image's format version and the two caps join the
+table of consensus constants.
+
+\paragraph{What has to be established first.} By reading, Dovetail's loop
+applies rules in order and rebuilds after each, which is the schedule above,
+and its hasher is a fixed-seed FxHash. But it stops \emph{inside} a rule
+when the node budget is hit, the order of matches inside a rule follows
+the iteration order of a hash map on one of its two search paths, and an
+associative-commutative search adds nodes as it matches. All three are
+harmless if a cut inside a step is rolled back to the step boundary, and
+that must be built and tested
+(phase E-0): a property test that permutes insertion order and hasher seed
+and requires identical graphs, representatives and charges.
+
+\section{The engine}\label{sec:engine}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l L L@{}}
+\toprule
+Candidate & For & Against \\
+\midrule
+\textbf{Dovetail} (mettail-rust) & Already in the node's lock file. Exact
+  keys, AC keys, budgets, rules as data, a saturation report, Rocq proofs of
+  its keying. No external dependency. Ours to change. & Determinism at a cut
+  is unproven. No conditional rules in the core. Binder support is one
+  handler written for Ambient. \\
+\textbf{egglog} (3.0) & Datalog and e-graph in one; multi-sort; containers;
+  merge functions; proof support. The closest match to ``as in Egglog''. &
+  A large external engine on the consensus path, rebuilt since 1.0 around a
+  parallel database backend; its schedule and versions would become consensus
+  constants we do not control. \\
+\textbf{egg} (0.11) & Small, mature, well understood. & One sort; no
+  containers; no budget in our units; would duplicate Dovetail. \\
+\textbf{slotted-egraphs} & Binders as a first-class feature. & Young;
+  relevant only to phase E-6. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Ruled, 31 December 2026:} the e-graph already in place is the one
+to use. The brief named Egglog as an example of the technique, not as a
+requirement, so the table above is kept only as the record of what was
+weighed. Dovetail sits behind a small new
+crate in mettail-rust (working name \code{mettail-eq}) that stands to
+equations as \code{oslf-image} stands to the logic: a pure function from the
+canonical theory value to the equational image, plus the engine that
+implements the checker's \code{Engine}. The techniques the design shares
+with Egglog are the ones that matter here: rules as
+data, containers for associative-commutative operators in place of rewrite
+rules, and (for phase E-6) freshness as a relation computed over classes.
+Independent checking comes from a reference implementation that is small
+enough to read: a naive closure over ground terms, used in tests on small
+cases. The conformance laws written for the August \code{f1r3eq} port (reflexivity,
+symmetry, transitivity, idempotence of interning, soundness of the
+representative, stability under congruence-preserving perturbation) become
+this crate's test suite, run against both.
+
+\section{Effect on the workbook}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l L@{}}
+\toprule
+Item & Effect of this design \\
+\midrule
+TD-09 & \textbf{Retired as a blocker.} E-graphs here are transient and built
+  by decoding a term, so node boundaries need not survive in stored bytes.
+  The packed form can be decided on size and decode cost alone. \\
+TD-08 & Rungs A to C unchanged. Rung~A's tag is the e-node's operator;
+  rung~B's root hash is the hash of the representative. Representatives are
+  often smaller, which helps a little. \\
+TD-06 & Unchanged, and now also gates equations that mention binders
+  (phase E-6). \\
+TD-24 & Reduct sets and per-subject graph caches remove two of the three
+  largest findings, if caching is ruled not to change charges. \\
+TD-36, TD-37, TD-40 & Unchanged: ground values and collections are leaves. \\
+TD-02 & Gains a sibling: building the equational image at install is
+  uncharged node-local work, as the parse table is. \\
+T-3d item 16 & Closed: \code{==} on terms respects the equations. \\
+New debt & Completeness outside canonical theories; dropped directions;
+  deferred equations; receive patterns before E-4. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{What the design does not give}\label{sec:limits}
+
+\begin{enumerate}
+\item \textbf{Completeness in general.} Where a proof of $t \eqE u$ needs a
+  term that neither class reaches by the applicable directions, $t$ and $u$
+  get different representatives. \code{Group} as written, with a constant \code{a} added, is the
+  example in the tree: \code{(inv(a)*a)} equals \code{1} in every group, but
+  the proof passes through \code{inv(inv(a))}, which only the dropped
+  direction of \code{(Inv (Inv x)) == x} would introduce. Two remedies: the author adds
+  the left-inverse law, or phase E-5 completes the rule set at install.
+\item \textbf{Matching is by representation.} Clause (b) finds instances
+  present in $\G(t)$. It does not solve equations for the variables
+  (narrowing), so a matcher that exists in the theory can be missed.
+\item \textbf{Equality depends on the caps} for a theory whose classes are
+  large or infinite. It is deterministic, and it is coarser with larger caps.
+\item \textbf{Binders and freshness} wait for phase E-6; scope extrusion in
+  \code{NewReplCalc} is not interpreted before then.
+\end{enumerate}
+
+None of these makes an answer wrong. Each makes the node say ``different''
+about two terms the theory holds equal. A developer can see which applies to
+a theory from the image's report.
+
+\section{Phases and sign-off cases}
+
+\begin{longtable}{@{}l p{0.38\textwidth} p{0.44\textwidth}@{}}
+\toprule
+Phase & Builds & Signed off when \\
+\midrule
+\endhead
+E-0 & Determinism of Dovetail at a cut; step-boundary rollback; the
+  permutation test; the naive reference closure & Permuted runs give identical
+  graphs, representatives and charges on the theories of
+  Section~\ref{sec:image} \\
+E-1 & \code{mettail-eq}: classification, report, admission caps & The table
+  of Section~\ref{sec:image} is reproduced by test; an over-cap theory is
+  refused by name \\
+E-2 & Representatives at construction; structural carriers; stored &
+  \code{Monoid:Elem`((1*1)*1)` == Monoid:Elem`1`} is true; play and replay
+  agree on root and cost; the conformance laws pass \\
+E-3 & The e-graph \code{Engine}; rules and templates modulo equations in the
+  checker & A \code{where} condition over \code{RegexNullable} that holds
+  only through \code{(PAlt (PFail) P) == P} fires; the 19 rules keep their
+  pinned prices or the changes are listed \\
+E-4 & Receive patterns modulo equations, with bindings & In
+  \code{CommutativeMonoid} with constants \code{a}, \code{b}, a receive on \code{(b + \$\{x\})} takes a datum
+  written \code{(a + b)} and binds \code{x} to \code{a}; replay agrees \\
+E-5 & Convergence certified at install; completion within caps & \code{Group}
+  with a constant \code{a}: completion derives the left-inverse law within
+  the caps and \code{(inv(a)*a) == 1} is true, or the theory is reported as
+  not certified \\
+E-6 & Binders, freshness, substitution (with TD-06) & Scope extrusion in
+  \code{NewReplCalc} is interpreted \\
+\bottomrule
+\end{longtable}
+
+E-0 to E-3 are one coherent drop: equations mean something everywhere except
+in the binding of receive patterns. E-4, E-5 and E-6 are independent of one
+another. E-5 is the one with research risk: completion modulo the structural
+carriers need not terminate, so it is cut by caps and may leave a theory
+uncertified.
+
+\section{Rulings requested}\label{sec:rulings}
+
+\begin{enumerate}[label=\textbf{R-\arabic*.},leftmargin=3.2em]
+\item \textbf{Store the representative}, so \code{==} stays a byte
+  comparison. \emph{Recommended.} Alternative: store the term as written and
+  search at each comparison, which makes comparisons three-valued and sets of
+  terms ill-defined.
+\item \textbf{Equality is equality of representatives}: sound always,
+  complete for canonical theories. \emph{Recommended}, with the gap stated in
+  the image's report.
+\item \textbf{Dovetail is the engine.} \emph{Ruled 31 December 2026:} use
+  the e-graph already in place; Egglog is not required.
+\item \textbf{A direction is not applied} when its source is a bare variable
+  or its target has a variable its source lacks. \emph{Recommended}; this is
+  what keeps a unit law from growing a term without bound.
+\item \textbf{Several matchers, binding use:} the syntactic one if it exists,
+  otherwise the least. \emph{Recommended.} Alternative: any, recorded in the
+  log as a race is.
+\item \textbf{At a cap:} use the least member found so far.
+  \emph{Recommended}, in keeping with not refusing ill-advised programs.
+  Alternative: the term cannot be built and the deploy fails.
+\item \textbf{Cap values} are consensus constants, powers of two, set from
+  measurement in E-0.
+\item \textbf{Inherited structural equations over a bag-valued replacement
+  are discharged by the carrier.} Closes the August open item.
+\item \textbf{Charging:} match steps for searches, substitution for
+  instances and extraction, nothing for merges; the builder pays for a
+  representative; install stays a send.
+\item \textbf{Caching a subject's graph does not change what is charged.}
+  Alternative: a cached result is charged nothing, which makes charges depend
+  on node state and is not recommended.
+\item \textbf{Before E-4, a receive pattern with a variable directly under a
+  commutative carrier is refused at compile by name.}
+\item \textbf{TD-09:} the packed form is released from this design and may be
+  decided on its own.
+\end{enumerate}
+
+\section*{References}
+
+\begin{itemize}\raggedright
+\item Workbook ``f1r3lang issues list rev 3'':
+  \url{https://docs.google.com/spreadsheets/d/1-Usr2eMJCX-b6Jk3DnxUIQIy07pTRGSGjrWWmVfILiU}
+\item f1r3node-rust, \cpath{ca/f1r3lang-second-drop-throughput} at
+  \code{60ccef7}: \cpath{docs/f1r3lang-ca/HANDOFF.md},
+  \cpath{decisions/T-3d.md}, \cpath{decisions/T-3d-0.md},
+  \cpath{design/O-5-where-surface.md}; \cpath{f1r3lang-ca/opt-R}:
+  \cpath{design/stored-form-ladder.md}.
+\item mettail-rust, \cpath{f1r3lang-ca/trunk} at \code{e754e9a}:
+  \cpath{oslf-image/src/check.rs}, \cpath{mettail-elab/src/ast.rs},
+  \cpath{dovetail/src/egraph.rs}, \cpath{rules.rs}, \cpath{hash.rs},
+  \cpath{dovetail-runtime/src/theory_image_compiler.rs},
+  \cpath{docs/architecture/dovetail/}.
+\item Willsey et al., ``egg: Fast and Extensible Equality Saturation'',
+  POPL 2021. egglog: \url{https://docs.rs/crate/egglog/latest}.
+\item Schneider et al., ``Slotted E-Graphs: First-Class Support for (Bound)
+  Variables in E-Graphs'', PLDI 2025.
+\end{itemize}
+
+\end{document}
