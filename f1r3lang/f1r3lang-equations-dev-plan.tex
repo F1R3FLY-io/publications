@@ -1,0 +1,887 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{pdflscape}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!50!black]{hyperref}
+
+\setlist{itemsep=1pt,topsep=3pt}
+\emergencystretch=3em
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\cpath}[1]{\nolinkurl{#1}}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% One tranche: id, title, repo, size, hard deps, may start on
+\newcommand{\tranche}[6]{%
+  \subsection*{#1 \quad #2}\label{t:#1}
+  \noindent\begin{tabularx}{\textwidth}{@{}l L@{}}
+  \textbf{Where} & #3 \\
+  \textbf{Size} & #4 \\
+  \textbf{Needs finished} & #5 \\
+  \textbf{May start on} & #6 \\
+  \end{tabularx}\par\smallskip}
+
+\title{Equations in f1r3lang theories\\[2pt]\large Development plan}
+\author{Prepared for L.~G.~Meredith, from the design note (Draft 2)}
+\date{Draft 1 \quad 31 December 2026, 22:10 PST}
+
+\begin{document}
+\maketitle
+
+\section{Scope}
+
+This plan builds the design in \cpath{f1r3lang-equations-egraph-design}
+(Draft~2): a theory's equations are interpreted by storing each term as the
+least member of its class, found with the Dovetail e-graph, and by matching
+and stepping modulo the equations in the checker.
+
+It has 33 tranches in seven phases. The first four phases (E-0 to E-3, 23
+tranches) make one coherent drop: equations mean something everywhere except
+in the binding of receive patterns. Phases E-4, E-5 and E-6 follow and are
+independent of one another.
+
+\paragraph{Sizes} are relative (S, M, L), for comparing tranches with each
+other. They are not estimates of days; nothing here has been measured.
+
+\paragraph{Rulings assumed.} R-3 is ruled (Dovetail). The plan proceeds on
+the recommended side of the other eleven. Section~\ref{sec:rulings} says which
+tranche each one gates, so a different ruling can be absorbed before that
+tranche starts.
+
+\section{Three things to confirm before work starts}\label{sec:confirm}
+
+\begin{enumerate}
+\item \textbf{The node base.} Two branches carry the second drop:
+  \cpath{ca/f1r3lang-second-drop-throughput} at \code{60ccef7} (28 December;
+  ca-canary merged in, review findings remediated) and
+  \cpath{f1r3lang-ca/second-drop-opt} at \code{946db6b} (26 December). The
+  plan assumes the first. \code{ca-canary} itself does not hold f1r3lang yet.
+\item \textbf{The mettail-rust base.} \cpath{f1r3lang-ca/trunk} at
+  \code{e754e9a}, which is the code the node pins.
+\item \textbf{The stored-form ladder.} Rungs A to C (TD-08) change the bytes
+  of a stored term. This plan works on terms, above the bytes, so the two
+  efforts can run side by side; but only one of them should be changing
+  \cpath{reflect_stored_value} and its readers at a time. The manager
+  sequences EQ-22a and EQ-22b against whichever ladder rung is in flight.
+\end{enumerate}
+
+\section{Working rules}
+
+These are the rules of the December effort, carried over unchanged.
+
+\begin{itemize}
+\item Integration branch \cpath{f1r3lang-eq/integration} in each repository.
+  A tranche works on \cpath{f1r3lang-eq/<ID>}, cut from integration, and
+  merges back only on the manager's word. Nothing goes to \code{ca-canary},
+  to mettail-rust's main line or to rholang-rs until a drop is verified end
+  to end.
+\item Stable Rust 1.97, no nightly feature. Commits authored Lucius Meredith,
+  prefixed \code{[agent]}, with no co-author trailer.
+\item Each tranche leaves a decision record in
+  \cpath{docs/f1r3lang-ca/decisions/}, with revision number and PST timestamp
+  in its title and file name. Reversible choices are decided and logged
+  there; questions of consensus, charging, stored bytes, refusal texts or an
+  interface between lanes go to the manager as a batched memo.
+\item No continuous integration. A tranche states which tests it ran, on
+  what machine, and what it did not run.
+\item All node code sits behind a cargo feature \code{f1r3lang-eq} (which
+  implies \code{f1r3lang-ddl}) and a run-time switch that is off unless the
+  shard's protocol version turns it on. With either off, the golden root
+  holds.
+\end{itemize}
+
+\section{The tranches at a glance}
+
+\begin{longtable}{@{}l p{0.44\textwidth} l c p{0.2\textwidth}@{}}
+\toprule
+ID & Tranche & Repo & Size & Needs finished \\
+\midrule
+\endhead
+\multicolumn{5}{@{}l}{\textbf{E-0 \ Foundations}} \\
+EQ-00 & Base branches, feature flag, protocol switch & both & S & --- \\
+EQ-01 & Dovetail determinism audit and permutation test & mettail & M & --- \\
+EQ-02 & Step-bounded saturation with work counters & mettail & M & 01 \\
+EQ-03 & Reference closure and conformance laws & mettail & M & --- \\
+EQ-04 & Theory corpus and expected tables & mettail & S & --- \\
+\multicolumn{5}{@{}l}{\textbf{E-1 \ The equational image}} \\
+EQ-10 & \code{mettail-eq}: decode, classify, report & mettail & M & --- \\
+EQ-11 & Admission caps and refusal texts & mettail & S & 10 \\
+EQ-12 & Node: image cache and install admission & node & S & 00, 11 \\
+EQ-13 & Image to Dovetail: encoding, rules, least-term extraction & mettail & L & 10 \\
+\multicolumn{5}{@{}l}{\textbf{E-2 \ Representatives}} \\
+EQ-20 & Structural canonicaliser & mettail & M & 10 \\
+EQ-21a & Representatives on converging theories & mettail & M & 03, 13, 20 \\
+EQ-21b & Caps, charges and behaviour at a cut & mettail & M & 02, 21a \\
+EQ-22a & Node: normalise at compile & node & M & 12, 21a \\
+EQ-22b & Node: normalise at run time & node & M & 12, 21a \\
+EQ-23 & Node: refuse a variable under a commutative carrier & node & S & 12 \\
+EQ-24 & Consensus tests for representatives & node & M & 21b, 22a, 22b \\
+EQ-25 & Cap measurement and proposed values & mettail & S & 21b \\
+\multicolumn{5}{@{}l}{\textbf{E-3 \ The checker modulo equations}} \\
+EQ-30 & \code{oslf-image}: enumerate matchers, reduct sets & mettail & S & --- \\
+EQ-31 & E-graph engine for the checker & mettail & L & 21a, 30 \\
+EQ-32 & Node: engine selection, charging, guards & node & M & 22a, 22b, 31 \\
+EQ-33 & Checker acceptance and replay & node & M & 32 \\
+EQ-34 & Per-subject graph cache & node & S & 32 \\
+EQ-39 & Drop 1: integration, hand-off note, workbook & both & S & 24, 25, 33 \\
+\multicolumn{5}{@{}l}{\textbf{E-4 \ Receive patterns with bindings}} \\
+EQ-40 & Design record: the engine in the typed-channel match & node & M & --- \\
+EQ-41 & Matcher hook and bindings & node & L & 32, 40 ruled \\
+EQ-42 & Compile lowering; lift the EQ-23 refusal & node & M & 41 \\
+EQ-43 & Charging, replay, joins and persistent receives & node & M & 42 \\
+\multicolumn{5}{@{}l}{\textbf{E-5 \ Certification}} \\
+EQ-50 & Orientation, critical pairs, certificate & mettail & L & 21b \\
+EQ-51 & Critical pairs modulo carriers; bounded completion & mettail & L & 50 \\
+EQ-52 & Node: certified theories under a new protocol version & node & S & 51 \\
+\multicolumn{5}{@{}l}{\textbf{E-6 \ Binders}} \\
+EQ-60 & Study and design record: binders in the e-graph & both & M & --- \\
+EQ-61 & Build, to be split after the ruling & both & L & 60 ruled, TD-06 \\
+\multicolumn{5}{@{}l}{\textbf{Documentation}} \\
+EQ-90 & Developer documentation: equations & publications & S & 39 \\
+\bottomrule
+\end{longtable}
+
+\section{Dependencies and concurrency}
+
+Figure~\ref{fig:deps} is the dependency graph. A solid arrow means the
+source must be \emph{finished} before the target starts. A dashed arrow
+means the target may start against the source's interface and cannot be
+signed off until the source is finished.
+
+\begin{landscape}
+\begin{figure}[p]
+\centering
+\begin{tikzpicture}[
+  x=2.35cm, y=1.32cm,
+  t/.style={draw, rounded corners=2pt, font=\footnotesize\ttfamily, minimum width=1.25cm, minimum height=0.55cm, inner sep=2pt},
+  m/.style={t, fill=blue!8},
+  n/.style={t, fill=orange!14},
+  d/.style={t, fill=green!12},
+  g/.style={t, fill=gray!18},
+  h/.style={-{Stealth[length=4.5pt]}, line width=0.55pt},
+  s/.style={-{Stealth[length=4.5pt]}, line width=0.55pt, dashed},
+  lane/.style={font=\scriptsize\itshape, anchor=east, text=black!65},
+  wave/.style={font=\scriptsize\bfseries, text=black!65}]
+% wave labels
+\foreach \i/\w in {0/Wave 0,1/Wave 1,2/Wave 2,3/Wave 3,4/Wave 4,5/Wave 5,6/Wave 6,7/Wave 7,8/Wave 8}
+  \node[wave] at (\i,8.75) {\w};
+\foreach \i in {0.5,1.5,2.5,3.5,4.5,5.5,6.5,7.5}
+  \draw[black!12] (\i,-2.5) -- (\i,8.45);
+% lanes
+\node[lane] at (-0.6,8) {Dovetail};
+\node[lane] at (-0.6,7) {Reference};
+\node[lane] at (-0.6,5.5) {Image};
+\node[lane] at (-0.6,3) {Checker};
+\node[lane] at (-0.6,1.5) {Node};
+\node[lane] at (-0.6,-1) {Patterns};
+\node[lane] at (-0.6,-2) {Binders};
+% nodes
+\node[m] (01) at (0,8) {EQ-01};
+\node[m] (02) at (1,8) {EQ-02};
+\node[m] (03) at (0,7) {EQ-03};
+\node[m] (25) at (4,7) {EQ-25};
+\node[m] (04) at (0,6) {EQ-04};
+\node[m] (10) at (0,5) {EQ-10};
+\node[m] (13) at (1,6) {EQ-13};
+\node[m] (20) at (1,5) {EQ-20};
+\node[m] (11) at (1,4) {EQ-11};
+\node[m] (21a) at (2,6) {EQ-21a};
+\node[m] (21b) at (3,6) {EQ-21b};
+\node[m] (50) at (4,6) {EQ-50};
+\node[m] (51) at (5,6) {EQ-51};
+\node[m] (30) at (0,3) {EQ-30};
+\node[m] (31) at (3,3) {EQ-31};
+\node[n] (00) at (0,2) {EQ-00};
+\node[n] (12) at (2,2) {EQ-12};
+\node[n] (23) at (3,0.25) {EQ-23};
+\node[n] (22a) at (3,2) {EQ-22a};
+\node[n] (22b) at (3,1.1) {EQ-22b};
+\node[n] (24) at (4,1.1) {EQ-24};
+\node[n] (32) at (4,3) {EQ-32};
+\node[n] (33) at (5,3) {EQ-33};
+\node[n] (34) at (5,2) {EQ-34};
+\node[g] (39) at (6,3) {EQ-39};
+\node[g] (90) at (7,3) {EQ-90};
+\node[n] (52) at (6,6) {EQ-52};
+\node[d] (40) at (0,-1) {EQ-40};
+\node[n] (41) at (6,-1) {EQ-41};
+\node[n] (42) at (7,-1) {EQ-42};
+\node[n] (43) at (8,-1) {EQ-43};
+\node[d] (60) at (0,-2) {EQ-60};
+\node[g] (61) at (2,-2) {EQ-61};
+\node[font=\scriptsize\itshape, text=black!65] (td) at (1,-2.45) {TD-06};
+% hard edges
+\draw[h] (01) -- (02);
+\draw[h] (10) -- (13);
+\draw[h] (10) -- (20);
+\draw[h] (10) -- (11);
+\draw[h] (11) -- (12);
+\draw[h] (00) -- (12);
+\draw[h] (13) -- (21a);
+\draw[h] (20) -- (21a);
+\draw[h] (03) -- (21a);
+\draw[h] (21a) -- (21b);
+\draw[h] (02) -- (21b);
+\draw[h] (21b) -- (25);
+\draw[h] (21b) -- (50);
+\draw[h] (50) -- (51);
+\draw[h] (51) -- (52);
+\draw[h] (12) -- (22a);
+\draw[h] (12) -- (22b);
+\draw[h] (12) -- (23);
+\draw[h] (21a) -- (22a);
+\draw[h] (21a) to[out=-80,in=165] (22b);
+\draw[h] (21a) -- (31);
+\draw[h] (30) -- (31);
+\draw[h] (22a) -- (24);
+\draw[h] (22b) -- (24);
+\draw[h] (21b) to[out=-40,in=60] (24);
+\draw[h] (31) -- (32);
+\draw[h] (22a) -- (32);
+\draw[h] (22b) to[out=20,in=-120] (32);
+\draw[h] (32) -- (33);
+\draw[h] (32) -- (34);
+\draw[h] (33) -- (39);
+\draw[h] (24) to[out=-15,in=-120] (39);
+\draw[h] (25) to[out=-10,in=100] (39);
+\draw[h] (39) -- (90);
+\draw[h] (40) -- (41);
+\draw[h] (32) to[out=-70,in=140] (41);
+\draw[h] (41) -- (42);
+\draw[h] (42) -- (43);
+\draw[h] (60) -- (61);
+\draw[h] (td) -- (61);
+% soft edges
+\draw[s] (04) -- (10);
+\draw[s] (21b) -- (31);
+% legend
+\node[m, anchor=west] at (2.7,-1.75) {mettail};
+\node[n, anchor=west] at (3.45,-1.75) {node};
+\node[d, anchor=west] at (4.2,-1.75) {design};
+\node[g, anchor=west] at (4.95,-1.75) {manager / later};
+\draw[h] (2.75,-2.3) -- (3.35,-2.3) node[right, font=\scriptsize] {needs finished};
+\draw[s] (4.45,-2.3) -- (5.05,-2.3) node[right, font=\scriptsize] {may start on};
+\end{tikzpicture}
+\caption{Tranche dependencies. Columns are waves: every tranche in a column
+can run at the same time once the columns to its left are finished.}
+\label{fig:deps}
+\end{figure}
+\end{landscape}
+
+\subsection{Waves}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l L c@{}}
+\toprule
+Wave & Tranches that can run together & Count \\
+\midrule
+0 & EQ-00, 01, 03, 04, 10, 30, 40, 60 & 8 \\
+1 & EQ-02, 11, 13, 20 & 4 \\
+2 & EQ-12, 21a & 2 \\
+3 & EQ-21b, 22a, 22b, 23, 31 & 5 \\
+4 & EQ-24, 25, 32, 50 & 4 \\
+5 & EQ-33, 34, 51 & 3 \\
+6 & EQ-39, 41, 52 & 3 \\
+7 & EQ-42, 90 & 2 \\
+8 & EQ-43 & 1 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{The critical path}
+
+The longest chain to Drop~1 is
+\[
+\text{EQ-10} \to \text{EQ-13} \to \text{EQ-21a} \to \text{EQ-31} \to
+\text{EQ-32} \to \text{EQ-33} \to \text{EQ-39},
+\]
+seven tranches, two of them large. The chain through Dovetail
+(EQ-01, 02, 21b) is shorter and joins at EQ-24. So the image lane, not the
+Dovetail audit, sets the pace, and EQ-10 and EQ-13 should have the first and
+strongest session.
+
+\subsection{Where the concurrency is}
+
+\begin{enumerate}
+\item \textbf{Wave 0 is eight wide and needs no ruling but R-4.} Four
+  mettail tranches (audit, reference, corpus, classifier), one interface
+  change (EQ-30), the node's housekeeping, and two design records (EQ-40,
+  EQ-60) that are reading and writing only. The two design records are the
+  cheapest way to buy time: their rulings gate phases E-4 and E-6, which
+  otherwise could not start when Drop~1 lands.
+\item \textbf{Representatives are split so the node does not wait for the
+  audit.} EQ-21a delivers representatives on theories that converge, on
+  Dovetail as it is today. EQ-21b adds caps, charges and the cut. The node
+  tranches EQ-22a and EQ-22b and the checker engine EQ-31 start on EQ-21a's
+  interface while EQ-02 and EQ-21b finish. Only the consensus tests (EQ-24)
+  need the cut.
+\item \textbf{The node's two normalisation points touch different files.}
+  EQ-22a is in the compiler (\cpath{theory_check.rs}); EQ-22b is in the
+  reducer and the hole-filling path (\cpath{f1r3lang_forks.rs},
+  \cpath{reduce.rs}). Two sessions, no shared file.
+\item \textbf{The checker lane is independent of the node until EQ-32.}
+  EQ-30 and EQ-31 are mettail-rust only and are tested standalone against
+  the reference closure.
+\item \textbf{After Drop 1, three phases run in parallel:} E-4 (node), E-5
+  (mettail) and E-6 share no tranche. E-5 can in fact start at wave~4,
+  before Drop~1, since it needs only EQ-21b.
+\end{enumerate}
+
+\subsection{Lanes}
+
+A staffing that fits the graph: a manager session and five worker lanes for
+Drop~1.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l L@{}}
+\toprule
+Lane & Tranches, in order \\
+\midrule
+Manager & EQ-00, rulings, merges, EQ-39 \\
+V (Dovetail) & EQ-01, 02, then 21b \\
+I (image) & EQ-10, 13, 21a, then 50, 51 \\
+R (reference) & EQ-04, 03, 20, 25 \\
+C (checker) & EQ-30, 11, 31, then 34 \\
+N (node), two sessions from wave 3 & EQ-40, 12, 23, 22a $\parallel$ 22b, 24, 32, 33 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+EQ-60 goes to whichever session is idle in wave~0.
+
+\section{The tranches in detail}
+
+\subsection*{Phase E-0 \ Foundations}
+
+\tranche{EQ-00}{Base branches, feature flag, protocol switch}
+  {f1r3node-rust and mettail-rust}{S}{nothing}{at once}
+\begin{itemize}
+\item Cut \cpath{f1r3lang-eq/integration} in both repositories from the
+  bases confirmed in Section~\ref{sec:confirm}. Re-pin the node's seven
+  mettail crates to the mettail integration branch by revision.
+\item Add cargo feature \code{f1r3lang-eq}. Add one run-time switch,
+  \emph{equations interpreted}, read in one function, as
+  \cpath{new_protocol_version} is today. CA-06 notes the reducer has no
+  real version switch; this tranche does not fix that, it adds a second
+  named stand-in beside the seal-record one and records the debt.
+\item \textbf{Done when} both integration branches build on stable 1.97 with
+  the feature on and off, and \cpath{a_legacy_runtime_keeps_the_golden_root}
+  passes with the switch off.
+\end{itemize}
+
+\tranche{EQ-01}{Dovetail determinism audit and permutation test}
+  {mettail-rust, \code{dovetail}}{M}{nothing}{at once}
+\begin{itemize}
+\item List every place where saturation, search, rebuild or extraction
+  iterates a hash container, and for each say whether the order can reach
+  (a) the partition after a rule, (b) the point at which a budget stops the
+  run, (c) which of two equal-weight terms extraction returns. Known from
+  reading: \code{search\_observed}'s fallback path iterates
+  \code{classes.keys()}; the run returns from inside a rule on a node-budget
+  hit; an associative-commutative search adds nodes while matching.
+\item Write the permutation property test: the same terms and rules, with
+  insertion order permuted and (under a test-only feature) the hasher seeded
+  differently, must give the same partition, the same outcome and the same
+  counters at every rule boundary.
+\item Changes nothing in Dovetail's behaviour. Output is the test, a list of
+  findings, and a recommendation for EQ-02.
+\item \textbf{Done when} the test exists and either passes or fails with
+  each failure traced to a listed finding.
+\end{itemize}
+
+\tranche{EQ-02}{Step-bounded saturation with work counters}
+  {mettail-rust, \code{dovetail}}{M}{EQ-01}{EQ-01's first findings}
+\begin{itemize}
+\item A saturation entry point whose unit is the \emph{step} of the design
+  note: all matches of one rule, all instances added, congruence restored.
+  Caps on e-nodes and steps are checked so that a step either completes or
+  leaves the graph as it was at the previous boundary.
+\item Counters that are functions of the partition alone: pattern nodes
+  visited per search, nodes of each instance added. A caller-supplied meter
+  is asked before each step whether the funds cover it; pricing stays
+  outside Dovetail.
+\item Outcome is one of converged, step cap, node cap, out of funds, and
+  always names the last completed step.
+\item Existing entry points and their callers are untouched.
+\item \textbf{Done when} EQ-01's permutation test passes on the new entry
+  point including runs cut by each cap, on the corpus of EQ-04.
+\item \textbf{Fallback,} if the audit finds order-dependence too deep to
+  roll back: a small step loop of our own over Dovetail's \code{EGraph}
+  (add, merge, rebuild) and its flat matcher. The interface to EQ-21b is the
+  same either way.
+\end{itemize}
+
+\tranche{EQ-03}{Reference closure and conformance laws}
+  {mettail-rust, tests of \code{mettail-eq}}{M}{nothing}{at once}
+\begin{itemize}
+\item A naive implementation, small enough to read in one sitting: ground
+  terms over a finite universe, equations instantiated over that universe,
+  union-find with congruence. No sharing, no budgets, no cleverness.
+\item The conformance laws as generic tests over any implementation:
+  reflexivity, symmetry, transitivity, congruence, idempotence of the
+  representative, soundness of the representative, stability when a term is
+  perturbed by an instance of an equation.
+\item A differential harness: whatever the engine equates, the reference
+  equates (soundness); on theories marked canonical in the corpus, the
+  converse too.
+\item \textbf{Done when} the laws pass on the reference itself for every
+  theory of the corpus.
+\end{itemize}
+
+\tranche{EQ-04}{Theory corpus and expected tables}
+  {mettail-rust, \cpath{mettail-eq/tests/corpus}; copied to the node's tests}{S}{nothing}{at once}
+\begin{itemize}
+\item The theories of the design note as files: \code{Monoid},
+  \code{CommutativeMonoid}, \code{Group}, \code{Rig}, \code{RegexNullable},
+  \code{QuoteDropCalc}, \code{NewReplCalc}, each also in a variant with a few
+  constants added so that there are terms to compare.
+\item Three expected tables per theory, as data: the classification of each
+  equation; pairs of terms with ``same representative'' or ``different'',
+  and the representative; pattern, subject and expected matchers.
+\item Bad cases: an equation with identical sides; an over-cap theory; a
+  diverging equation such as \code{f(x) == f(s(x))}.
+\item \textbf{Done when} the files parse with the elaborator at the pinned
+  revision. The tables are the sign-off data for EQ-10, 20, 21a, 31.
+\end{itemize}
+
+\subsection*{Phase E-1 \ The equational image}
+
+\tranche{EQ-10}{\code{mettail-eq}: decode, classify, report}
+  {mettail-rust, new crate \code{mettail-eq}}{M}{nothing}{at once; EQ-04 for its tables}
+\begin{itemize}
+\item The crate depends on \code{mettail-elab} (canonical value),
+  \code{oslf-image} (its \code{Term} and \code{Engine}) and \code{dovetail},
+  and on nothing that carries a parser for Rholang, a macro crate or the node.
+\item Decode the theory value's equations to \code{Term} pairs with their
+  sorts.
+\item Classify each equation: structural (associativity, commutativity, left
+  and right unit, idempotence of one binary constructor, up to renaming and
+  swapping sides); directed; two-way; deferred (binder, substitution,
+  freshness, collection pattern). Ruling R-4 fixes the directed rule.
+\item Derive the carrier of each constructor from its structural axioms:
+  plain, sequence, bag or set, with or without unit.
+\item The image as a canonical value with a schema tag and a fingerprint; a
+  report a developer can read, in the manner of the logic image's.
+\item \textbf{Done when} the classification table of EQ-04 is reproduced for
+  every theory, and the image is a pure function of the theory value (same
+  bytes from two builds).
+\end{itemize}
+
+\tranche{EQ-11}{Admission caps and refusal texts}
+  {mettail-rust, \code{mettail-eq}}{S}{EQ-10}{---}
+\begin{itemize}
+\item Caps on the number of rules and on total pattern nodes. An equation
+  with identical sides is refused.
+\item Every refusal text a deploy can receive is written here, once, and
+  listed in the decision record as a consensus text.
+\item \textbf{Done when} each bad case of the corpus is refused with its
+  listed text.
+\end{itemize}
+
+\tranche{EQ-12}{Node: image cache and install admission}
+  {f1r3node-rust, \cpath{f1r3lang_ddl.rs}, new \cpath{f1r3lang_eq.rs}}{S}{EQ-00, EQ-11}{---}
+\begin{itemize}
+\item Pin \code{mettail-eq} as the eighth crate. An image cache keyed by
+  theory hash, beside \code{ParserImageCache} and \code{LogicImages}.
+\item With the switch on, install runs equational admission after the
+  grammar's; replay re-derives and must agree, as it does for elaboration.
+  The stored theory is unchanged: the image is never stored.
+\item No charge beyond today's: install is a send (ruling R-9; the sibling
+  of TD-02 is added to the workbook).
+\item \textbf{Done when} \cpath{f1r3lang_theory_install} passes unchanged
+  with the switch off, and with it on an over-cap theory is refused on play
+  and on replay with the same text.
+\end{itemize}
+
+\tranche{EQ-13}{Image to Dovetail: encoding, rules, least-term extraction}
+  {mettail-rust, \code{mettail-eq}}{L}{EQ-10}{---}
+\begin{itemize}
+\item The e-node label: a constructor of the theory, or a leaf keyed by
+  bytes (a ground value, a process, a collection, a term of another theory,
+  an open subterm). A leaf is never looked inside.
+\item Term to graph and back. A constructor with a carrier becomes one
+  variadic node.
+\item Each directed or two-way equation becomes one or two Dovetail rules;
+  patterns under a carrier use Dovetail's associative-commutative patterns.
+\item Extraction of the least member of a class: fewest nodes, ties broken
+  by the bytes of the term. Dovetail's extractor keeps equal-weight
+  alternatives, so the tie-break is built here and covered by the
+  permutation test.
+\item \textbf{Done when} round trip is the identity on the corpus; each
+  rule's matches on hand-built graphs equal the reference's; extraction is
+  stable under permutation.
+\end{itemize}
+
+\subsection*{Phase E-2 \ Representatives}
+
+\tranche{EQ-20}{Structural canonicaliser}
+  {mettail-rust, \code{mettail-eq}}{M}{EQ-10}{---}
+\begin{itemize}
+\item A pure function on terms, with no e-graph: flatten nested applications
+  of a carrier, drop units, sort a bag's arguments by bytes, remove a set's
+  duplicates, re-nest to the right. Zero arguments is the unit; one is that
+  argument.
+\item Applied to closed subterms only; an open subterm is passed over.
+\item Ruling R-8: equations inherited through \code{Replacements} onto a
+  bag-valued constructor are discharged here.
+\item \textbf{Done when} the laws of EQ-03 pass for \code{Monoid} and
+  \code{CommutativeMonoid}, where this function alone is the whole story,
+  and \code{((1*1)*1)} becomes \code{1}.
+\end{itemize}
+
+\tranche{EQ-21a}{Representatives on converging theories}
+  {mettail-rust, \code{mettail-eq}}{M}{EQ-03, EQ-13, EQ-20}{---}
+\begin{itemize}
+\item \code{representative(image, term)}: canonicalise, add to a fresh
+  graph, saturate to convergence with Dovetail's existing entry point,
+  extract the least member, canonicalise. Bottom-up over the term.
+\item One graph per subject, never shared.
+\item This is the interface the node and the checker engine build on. It is
+  frozen at the end of this tranche; EQ-21b adds parameters behind defaults.
+\item \textbf{Done when} the pairs table of EQ-04 is reproduced for every
+  theory that converges; the conformance laws pass; the differential test
+  against the reference passes.
+\end{itemize}
+
+\tranche{EQ-21b}{Caps, charges and behaviour at a cut}
+  {mettail-rust, \code{mettail-eq}}{M}{EQ-02, EQ-21a}{---}
+\begin{itemize}
+\item Move to EQ-02's step-bounded entry point. A schedule trait, in the
+  style of the checker's \code{CostSchedule}, prices a search in match steps
+  and an instance or an extraction as a substitution; the crate holds no
+  price of its own.
+\item At a cap: the least member as of the last completed step (ruling R-6).
+  Out of funds: an error the caller turns into out-of-phlo or a starved
+  guard.
+\item Returns the representative together with the cost charged, which
+  never exceeds the funds offered.
+\item \textbf{Done when} cost and result are identical under permutation,
+  including cut runs; the diverging case of the corpus stops at the cap with
+  a stable result; a measured count of how often a cut breaks idempotence is
+  in the record.
+\end{itemize}
+
+\tranche{EQ-22a}{Node: normalise at compile}
+  {f1r3node-rust, \cpath{compiler/theory_check.rs}}{M}{EQ-12, EQ-21a}{EQ-21a's interface; signed off after EQ-21b}
+\begin{itemize}
+\item A written closed term is normalised before
+  \cpath{reflect_stored_value}; the deploy is charged for it where the term's
+  parsing is charged today.
+\item A closed template in a \code{where} condition is normalised once, at
+  compile. A pattern with variables is normalised with its variables as
+  constants, before \cpath{reflect_receive_pattern_with}.
+\item A written term with holes is left for EQ-22b.
+\item \textbf{Done when}, with the switch on, a deploy that sends
+  \code{Monoid:Elem`((1*1)*1)`} stores the bytes of \code{Monoid:Elem`1`}; a
+  receive written with either spelling takes it; with the switch off every
+  existing suite passes unchanged.
+\end{itemize}
+
+\tranche{EQ-22b}{Node: normalise at run time}
+  {f1r3node-rust, \cpath{f1r3lang_forks.rs}, \cpath{reduce.rs}}{M}{EQ-12, EQ-21a}{EQ-21a's interface; signed off after EQ-21b}
+\begin{itemize}
+\item When the holes of a term are filled, the built term is normalised. It
+  is a reducer primitive with a name that cannot be written in source, as
+  \code{\^{}elementGround} is, charged to the seal current where the term is
+  built.
+\item A filled value that is a term of the same theory is already a
+  representative; it is part of the graph, not a leaf.
+\item Running out of funds here fails the deploy as any out-of-phlo does.
+\item \textbf{Done when} a term built through a hole and the same term
+  written out store the same bytes; play and replay agree on cost; the
+  charge is listed in the decision record.
+\end{itemize}
+
+\tranche{EQ-23}{Node: refuse a variable under a commutative carrier}
+  {f1r3node-rust, \cpath{compiler/sort_check.rs}}{S}{EQ-12}{---}
+\begin{itemize}
+\item Until EQ-42, a receive pattern with a variable directly under a bag or
+  set carrier is refused at compile, by name (ruling R-11). The same shape
+  in a \code{where} condition is allowed.
+\item \textbf{Done when} the refusal has its test and its text is in the
+  record.
+\end{itemize}
+
+\tranche{EQ-24}{Consensus tests for representatives}
+  {f1r3node-rust, \code{rholang} and \code{casper} tests}{M}{EQ-21b, EQ-22a, EQ-22b}{---}
+\begin{itemize}
+\item Play and replay give the same root and the same charges for deploys
+  that build terms by each of the three routes, including a build cut by a
+  cap and one that runs out of funds.
+\item \code{==} on terms, a set and a map keyed by terms, and a closed
+  template in a guard, each over two spellings of one class.
+\item A block-level test in the genesis harness, with two validators.
+\item \textbf{Done when} all pass, twice, on two machines, and the record
+  says what was not run.
+\end{itemize}
+
+\tranche{EQ-25}{Cap measurement and proposed values}
+  {mettail-rust}{S}{EQ-21b}{---}
+\begin{itemize}
+\item Graph sizes and step counts for the corpus and for generated terms of
+  growing size in each theory.
+\item Propose the two cap values as powers of two (ruling R-7), with the
+  cost of a worst-case graph at those values.
+\item \textbf{Done when} the numbers and the proposal are with the manager.
+\end{itemize}
+
+\subsection*{Phase E-3 \ The checker modulo equations}
+
+\tranche{EQ-30}{\code{oslf-image}: enumerate matchers, reduct sets}
+  {mettail-rust, \cpath{oslf-image/src/check.rs}}{S}{nothing}{at once}
+\begin{itemize}
+\item \code{Engine} gains a method that returns every matcher of a pattern
+  up to a step limit. Its default calls \code{match\_term}, so
+  \code{SyntacticEngine} and the node's engine behave exactly as now.
+\item The modal path uses it and collects reducts as a set.
+\item \textbf{Done when} every existing test of \code{oslf-image} passes
+  unchanged and the pinned prices of the regex theory's 19 rules are the
+  same.
+\end{itemize}
+
+\tranche{EQ-31}{E-graph engine for the checker}
+  {mettail-rust, \code{mettail-eq}}{L}{EQ-21a, EQ-30}{signed off after EQ-21b}
+\begin{itemize}
+\item An \code{Engine} over an image. Matching: the syntactic match first;
+  failing that, matching in the subject's graph. A bound value is the
+  representative of its class.
+\item Enumeration of matchers in a fixed order: by the bytes of the values,
+  in variable order (ruling R-5).
+\item \code{substitute} returns the representative of the reduct.
+\item Steps taken are reported in the checker's own unit, so the checker's
+  budget and cost work as they do now.
+\item \textbf{Done when} the matchers table of EQ-04 is reproduced; the
+  standalone checker decides a condition over \code{RegexNullable} that
+  holds only through \code{(PAlt (PFail) P) == P}; results are stable under
+  permutation.
+\end{itemize}
+
+\tranche{EQ-32}{Node: engine selection, charging, guards}
+  {f1r3node-rust, \cpath{f1r3lang_oslf.rs}}{M}{EQ-22a, EQ-22b, EQ-31}{---}
+\begin{itemize}
+\item For a theory whose image has interpreted equations, \code{Formulae}
+  and \code{Guards} use the e-graph engine; otherwise \code{NodeEngine}, as
+  now.
+\item Prices come from \code{NodeSchedule}. A guard is paid once, by its
+  seal, by arrival; a guard seal that cannot cover the work starves the
+  receive under option~B, unchanged.
+\item \cpath{unserved} and the refusals for binders and collections
+  (TD-06, TD-37) stay as they are.
+\item \textbf{Done when} \cpath{f1r3lang_where_e2e} and
+  \cpath{f1r3lang_oslf} pass with the switch off and on, and the regex
+  condition of EQ-31 fires in a deploy.
+\end{itemize}
+
+\tranche{EQ-33}{Checker acceptance and replay}
+  {f1r3node-rust, tests}{M}{EQ-32}{---}
+\begin{itemize}
+\item Guard replay: a recorded COMM whose guard is false modulo the
+  equations is refused; failed tests are logged and replayed.
+\item The 19 rule prices: unchanged, or each change listed with its cause.
+\item A starved guard, a recovered one, and a join with two guards.
+\item \textbf{Done when} all pass twice on two machines.
+\end{itemize}
+
+\tranche{EQ-34}{Per-subject graph cache}
+  {f1r3node-rust}{S}{EQ-32}{---}
+\begin{itemize}
+\item A node-local cache of finished graphs by subject hash and theory hash.
+  It never changes a verdict or a charge (ruling R-10).
+\item Measured against the survey's finding that equal conditions are
+  decided $n(n+3)/2$ times.
+\item Optional for Drop~1; it can slip to after EQ-39 without holding
+  anything.
+\end{itemize}
+
+\tranche{EQ-39}{Drop 1: integration, hand-off note, workbook}
+  {both repositories}{S}{EQ-24, EQ-25, EQ-33}{---}
+\begin{itemize}
+\item One candidate commit on each integration branch; the core test list
+  rerun on it; the timing-sensitive tests on the iMac.
+\item A hand-off note in the form of the December one: what the build does,
+  the consensus constants (image schema, the two caps, the refusal texts),
+  the charges added, the known limits.
+\item Workbook: T-3d item~16 closed; TD-09 released; new rows for
+  completeness outside canonical theories, dropped directions, deferred
+  equations, receive patterns before E-4, and uncharged image building.
+\end{itemize}
+
+\subsection*{Phase E-4 \ Receive patterns with bindings}
+
+\tranche{EQ-40}{Design record: the engine in the typed-channel match}
+  {f1r3node-rust, design only}{M}{nothing}{at once}
+\begin{itemize}
+\item Read the path from a receive on a typed channel to
+  \cpath{matcher/spatial_matcher.rs} and back to the continuation's
+  environment. Say where a pattern that needs the engine is recognised,
+  where the engine is called, and how its substitution reaches the body.
+\item Work through joins, persistent receives, the search charge and its
+  by-arrival rule, replay of a COMM formed on the receive side (CA-02), and
+  what the log must hold. The expectation is that the log needs nothing new,
+  because the matcher chosen is a function of the pattern and the datum.
+\item Output: a design record with its questions for ruling. No code.
+\end{itemize}
+
+\tranche{EQ-41}{Matcher hook and bindings}
+  {f1r3node-rust, matcher and reducer}{L}{EQ-32, EQ-40 ruled}{---}
+\begin{itemize}
+\item As the ruled design says. This is the largest change to the node in
+  the whole plan and the only one in the matching path of RSpace.
+\end{itemize}
+
+\tranche{EQ-42}{Compile lowering; lift the EQ-23 refusal}
+  {f1r3node-rust, compiler}{M}{EQ-41}{---}
+\begin{itemize}
+\item A receive pattern that needs the engine is marked at compile; the
+  refusal of EQ-23 is removed.
+\item \textbf{Done when}, in \code{CommutativeMonoid} with constants
+  \code{a}, \code{b}, a receive on \code{(b + \$\{x\})} takes a datum written
+  \code{(a + b)} and the body sees \code{x} as \code{a}.
+\end{itemize}
+
+\tranche{EQ-43}{Charging, replay, joins and persistent receives}
+  {f1r3node-rust, tests}{M}{EQ-42}{---}
+\begin{itemize}
+\item The consensus tests of EQ-24 and EQ-33, repeated for binding
+  patterns. Drop~2 is cut here.
+\end{itemize}
+
+\subsection*{Phase E-5 \ Certification}
+
+\tranche{EQ-50}{Orientation, critical pairs, certificate}
+  {mettail-rust, \code{mettail-eq}}{L}{EQ-21b}{---}
+\begin{itemize}
+\item Orient each non-structural equation by a fixed order (size, then a
+  precedence from declaration order). For theories with no carrier under a
+  rule: compute critical pairs by unification and test each for a common
+  representative.
+\item A theory all of whose pairs join, with nothing unoriented, is marked
+  \emph{canonical} in its image and report.
+\item \textbf{Done when} \code{RegexNullable} and \code{QuoteDropCalc} are
+  certified or the failing pair is shown.
+\end{itemize}
+
+\tranche{EQ-51}{Critical pairs modulo carriers; bounded completion}
+  {mettail-rust, \code{mettail-eq}}{L}{EQ-50}{---}
+\begin{itemize}
+\item Critical pairs under sequence and bag carriers, and completion that
+  adds a rule for each pair that does not join, within caps.
+\item This is the tranche with research risk. Completion need not
+  terminate. The caps cut it, and a theory it cannot finish stays
+  uncertified and works as it did in Drop~1.
+\item \textbf{Done when} \code{Group} with a constant \code{a} is completed
+  within the caps and \code{(inv(a)*a) == 1} is true, or the record shows
+  where it stopped.
+\end{itemize}
+
+\tranche{EQ-52}{Node: certified theories under a new protocol version}
+  {f1r3node-rust}{S}{EQ-51}{---}
+\begin{itemize}
+\item Completion adds rules, so it changes representatives and is a change
+  of protocol: it needs its own version at a fresh genesis, separate from
+  Drop~1's.
+\end{itemize}
+
+\subsection*{Phase E-6 \ Binders}
+
+\tranche{EQ-60}{Study and design record: binders in the e-graph}
+  {design only}{M}{nothing}{at once}
+\begin{itemize}
+\item Compare, on scope extrusion in \code{NewReplCalc}: Dovetail's
+  binder-congruence handler, a slotted e-graph, and de~Bruijn terms with the
+  ground marker as a class analysis. Say what each needs from the checker's
+  \code{Term} (TD-06) and from the stored form.
+\item Output: a design record with a recommendation. No code.
+\end{itemize}
+
+\tranche{EQ-61}{Build}
+  {both}{L}{EQ-60 ruled, TD-06}{---}
+\begin{itemize}
+\item To be split into tranches once EQ-60 is ruled and the checker's
+  \code{Term} has binder forms.
+\end{itemize}
+
+\subsection*{Documentation}
+
+\tranche{EQ-90}{Developer documentation: equations}
+  {publications, f1r3lang for the working developer}{S}{EQ-39}{---}
+\begin{itemize}
+\item What an equation does to a term a developer writes; why a term can
+  print differently from how it was written; how to read the image's report;
+  the limits.
+\end{itemize}
+
+\section{Rulings and the tranches they gate}\label{sec:rulings}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l L l l@{}}
+\toprule
+Ruling & Subject & Gates & Needed by \\
+\midrule
+R-1, R-2 & Store the representative; equality of representatives & EQ-20 onward & Wave 1 \\
+R-3 & Dovetail & \emph{ruled} & --- \\
+R-4 & Which directions are applied & EQ-10 & Wave 0 \\
+R-5 & Several matchers & EQ-31, EQ-41 & Wave 3 \\
+R-6 & Behaviour at a cap & EQ-21b & Wave 3 \\
+R-7 & Cap values & EQ-39 & after EQ-25 \\
+R-8 & Inherited structural equations & EQ-20 & Wave 1 \\
+R-9 & Charging & EQ-12, 21b, 22b & Wave 2 \\
+R-10 & Caching and charges & EQ-34 & Wave 5 \\
+R-11 & Interim refusal & EQ-23 & Wave 3 \\
+R-12 & Packed stored form & nothing here & --- \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Only R-4 is needed to start. R-1, R-2 and R-8 are needed before wave~1
+closes.
+
+\section{Gates}
+
+\begin{description}[style=nextline]
+\item[Gate A, after wave 2: the library gate.] Images and representatives
+  work in mettail-rust on every converging theory of the corpus, checked
+  against the reference. No node code has changed behaviour. This is the
+  point to stop and look: if representatives are not what is wanted, it is
+  cheap to change course here.
+\item[Gate B, EQ-39: Drop 1.] Equations are interpreted in \code{==}, in
+  stored terms, in collections and in \code{where} conditions, on a soak
+  candidate under a new protocol version.
+\item[Gate C, EQ-43: Drop 2.] Receive patterns bind modulo equations.
+\item[Gate D, EQ-52.] Certified theories, under a further protocol version.
+\end{description}
+
+\section{Risks}
+
+\begin{enumerate}
+\item \textbf{Dovetail's order-dependence is deeper than a rollback can
+  hide.} Found in wave~0 by EQ-01; the fallback is in EQ-02 and does not
+  move any other tranche.
+\item \textbf{The stored-form ladder and this plan meet in one function.}
+  Section~\ref{sec:confirm}, item~3.
+\item \textbf{Other efforts are changing the same node files.} The scaling
+  work and the consensus effort both touch \cpath{reduce.rs}. EQ-22b is the
+  exposed tranche; keep it small and merge it early.
+\item \textbf{The node's matching path (EQ-41).} Kept out of Drop~1 for this
+  reason, and preceded by a design record that starts at once.
+\item \textbf{Completion (EQ-51) may not pay off.} It is last in its lane
+  and nothing waits on it.
+\item \textbf{Upstream drift.} \code{dovetail} is developed on mettail-rust's
+  main line. The integration branch pins it; changes made here (EQ-02) should
+  be offered upstream so the node does not stay on a fork, as MT-10 already
+  warns.
+\end{enumerate}
+
+\end{document}
